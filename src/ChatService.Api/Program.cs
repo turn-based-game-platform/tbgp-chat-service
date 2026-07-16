@@ -37,8 +37,6 @@ try
     builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
-    builder.Services.AddHostedService<InviteExpirationService>();
-
     builder.Services.AddPlatformWeb();
 
     var app = builder.Build();
