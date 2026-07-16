@@ -1,0 +1,110 @@
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using Platform.Shared.Security;
+using Platform.Shared.Web;
+using TurnBasedGame.ChatService.Application.Commands.AcceptInvite;
+using TurnBasedGame.ChatService.Application.Commands.AdminBroadcast;
+using TurnBasedGame.ChatService.Application.Commands.CancelInvite;
+using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
+using TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
+using TurnBasedGame.ChatService.Application.Commands.SendMessage;
+using TurnBasedGame.ChatService.Application.Dto;
+using TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
+using TurnBasedGame.ChatService.Application.Queries.GetConversations;
+using TurnBasedGame.ChatService.Application.Queries.GetMessages;
+
+namespace TurnBasedGame.ChatService.Api.Endpoints;
+
+public static class ChatEndpoints
+{
+    public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/conversations").WithTags("Chat");
+
+        group.MapGet("/", GetConversations).RequireAuthorization();
+        group.MapGet("/{id:guid}/messages", GetMessages).RequireAuthorization();
+        group.MapPost("/{id:guid}/messages", SendMessage).RequireAuthorization();
+        group.MapPost("/{id:guid}/invites", CreateInvite).RequireAuthorization();
+
+        app.MapPost("/invites/{id:guid}/accept", AcceptInvite).RequireAuthorization();
+        app.MapPost("/invites/{id:guid}/decline", DeclineInvite).RequireAuthorization();
+        app.MapPost("/invites/{id:guid}/cancel", CancelInvite).RequireAuthorization();
+
+        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization("platform.admin");
+        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization("platform.admin");
+
+        return app;
+    }
+
+    private static async Task<IResult> GetConversations(IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new GetConversationsQuery(userId), ct);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetMessages(Guid id, [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
+    {
+        var (items, totalCount) = await mediator.Send(new GetMessagesQuery(id, page, pageSize), ct);
+        return Results.Ok(PageResult<MessageDto>.Create(items, totalCount, page, pageSize));
+    }
+
+    private static async Task<IResult> SendMessage(Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new SendMessageCommand(id, userId, request.Body), ct);
+        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> CreateInvite(Guid id, CreateInviteRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new CreateInviteCommand(id, userId, request.InviteeId), ct);
+        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> AcceptInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new AcceptInviteCommand(id, userId), ct);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> DeclineInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new DeclineInviteCommand(id, userId), ct);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> CancelInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new CancelInviteCommand(id, userId), ct);
+        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+    }
+
+    private static async Task<IResult> GetAdminMessages(Guid id, [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
+    {
+        var (items, totalCount) = await mediator.Send(new GetAdminConversationMessagesQuery(id, page, pageSize), ct);
+        return Results.Ok(PageResult<MessageDto>.Create(items, totalCount, page, pageSize));
+    }
+
+    private static async Task<IResult> AdminBroadcast(Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var adminId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new AdminBroadcastCommand(id, adminId, request.Body), ct);
+        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+}
+
+public sealed record SendMessageRequest(string Body);
+public sealed record CreateInviteRequest(Guid InviteeId);
+public sealed record AdminBroadcastRequest(string Body);
