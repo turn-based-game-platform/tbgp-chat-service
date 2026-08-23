@@ -38,6 +38,8 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
+- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/Outbox/StateHistory) fire inside that single call.
+- **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
 
 ## Naming Conventions
 - Solution: `ChatService.sln`
