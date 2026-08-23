@@ -1,5 +1,6 @@
 using FluentValidation;
 using MediatR;
+using Platform.Shared.Infrastructure;
 using Platform.Shared.Web;
 using Serilog;
 using Serilog.Events;
@@ -35,6 +36,8 @@ try
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
+    // Platform behaviors first (Logging wraps SaveChanges), then service ValidationBehavior.
+    builder.Services.AddPlatformBehaviors();
     builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
     builder.Services.AddPlatformWeb();
