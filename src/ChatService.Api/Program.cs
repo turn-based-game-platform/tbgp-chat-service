@@ -39,7 +39,7 @@ try
     builder.Services.AddChatInfrastructure(connectionString);
 
     var kafkaServers = builder.Configuration["Kafka:BootstrapServers"]
-        ?? "localhost:9092";
+        ?? throw new InvalidOperationException("Kafka:BootstrapServers is required.");
     builder.Services.AddPlatformMassTransit<ChatDbContext>(
         kafkaServers,
         "chat-service",
