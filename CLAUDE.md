@@ -22,7 +22,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **Custom IUnitOfWork** — `DbContext.SaveChangesAsync()` is the unit of work
 - **Custom RowVersion** — use PostgreSQL `xmin` via `.UseXminAsConcurrencyToken()`
 - **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
-- **Direct `IPublishEndpoint` in command handlers** — events go through EF Core interceptor → Outbox
+- **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `ChatDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
 - **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
 - **In-memory DB for tests** — use Testcontainers (real PostgreSQL container)
 - **Controllers** — Minimal APIs only, `ControllerBase` forbidden
@@ -30,15 +30,15 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 
 ## Architectural Rules
 - **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, Kafka/Outbox) → Api (Minimal APIs, Program.cs DI)
-- **DDD Aggregates:** `Conversation` is the aggregate root; `Message` and `Invite` are child entities. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
-- **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`. Transitions are irreversible. Enforced in domain methods, not in application layer.
+- **DDD Aggregates:** `Conversation` and `Invite` are separate aggregate roots; `Message` is a child of `Conversation`, `InviteStatusHistory` is a child of `Invite`. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
+- **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`, `Pending → Expired`. Transitions are irreversible. Enforced in domain methods, not in application layer. Expiration is lazy: `Accept()` rejects if `ExpiresAtUtc <= UtcNow` (no background worker).
 - **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
 - **Primary constructors** everywhere possible
 - **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
 - **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
-- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/Outbox/StateHistory) fire inside that single call.
+- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher/StateHistory) fire inside that single call.
 - **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
 
 ## Naming Conventions
