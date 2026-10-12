@@ -2,6 +2,7 @@ using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Kernel.Domain;
 using Platform.Shared.Kernel.Primitives;
 using TurnBasedGame.ChatService.Domain.Errors;
+using TurnBasedGame.ChatService.Domain.Events;
 
 namespace TurnBasedGame.ChatService.Domain.Entities;
 
@@ -13,6 +14,7 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
     public Guid InviterId { get; private set; }
     public Guid InviteeId { get; private set; }
     public InviteStatus Status { get; private set; } = InviteStatus.Pending;
+    public string ProposedConfig { get; private set; } = "{}";
     public DateTime ExpiresAtUtc { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? RespondedAtUtc { get; private set; }
@@ -35,6 +37,8 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
         CreatedAtUtc = DateTime.UtcNow;
         ExpiresAtUtc = CreatedAtUtc.AddMinutes(5);
         _history.Add(InviteStatusHistory.Record(id, null, InviteStatus.Pending, null));
+
+        AddDomainEvent(new InviteCreatedDomainEvent(id, conversationId, inviterId, inviteeId, ExpiresAtUtc));
     }
 
     public static Invite Create(Guid conversationId, Guid inviterId, Guid inviteeId)
@@ -48,8 +52,12 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
             return DomainErrors.Invite.NotPending(Id);
         if (byPlayerId != InviteeId)
             return DomainErrors.Invite.NotInvitee(Id);
+        if (ExpiresAtUtc <= DateTime.UtcNow)
+            return DomainErrors.Invite.Expired(Id);
 
-        return Transition(InviteStatus.Accepted, byPlayerId);
+        Transition(InviteStatus.Accepted, byPlayerId);
+        AddDomainEvent(new InviteAcceptedDomainEvent(Id, ConversationId, InviterId, InviteeId, ProposedConfig));
+        return Result.Success();
     }
 
     public Result Decline(Guid byPlayerId)
@@ -59,7 +67,9 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
         if (byPlayerId != InviteeId)
             return DomainErrors.Invite.NotInvitee(Id);
 
-        return Transition(InviteStatus.Declined, byPlayerId);
+        Transition(InviteStatus.Declined, byPlayerId);
+        AddDomainEvent(new InviteDeclinedDomainEvent(Id, ConversationId, InviterId, InviteeId));
+        return Result.Success();
     }
 
     public Result Cancel(Guid byPlayerId)
@@ -69,7 +79,9 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
         if (byPlayerId != InviterId)
             return DomainErrors.Invite.NotInviter(Id);
 
-        return Transition(InviteStatus.Cancelled, byPlayerId);
+        Transition(InviteStatus.Cancelled, byPlayerId);
+        AddDomainEvent(new InviteCancelledDomainEvent(Id, ConversationId, InviterId, InviteeId));
+        return Result.Success();
     }
 
     public Result Expire()
@@ -77,15 +89,16 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
         if (Status != InviteStatus.Pending)
             return DomainErrors.Invite.NotPending(Id);
 
-        return Transition(InviteStatus.Expired, null);
+        Transition(InviteStatus.Expired, null);
+        AddDomainEvent(new InviteExpiredDomainEvent(Id, ConversationId, InviterId, InviteeId));
+        return Result.Success();
     }
 
-    private Result Transition(InviteStatus toStatus, Guid? byPlayerId)
+    private void Transition(InviteStatus toStatus, Guid? byPlayerId)
     {
         var fromStatus = Status;
         Status = toStatus;
         RespondedAtUtc = DateTime.UtcNow;
         _history.Add(InviteStatusHistory.Record(Id, fromStatus, toStatus, byPlayerId));
-        return Result.Success();
     }
 }

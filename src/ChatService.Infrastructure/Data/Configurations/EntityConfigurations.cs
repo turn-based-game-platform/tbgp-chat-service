@@ -52,6 +52,7 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.Property(x => x.InviterId).IsRequired();
         builder.Property(x => x.InviteeId).IsRequired();
         builder.Property(x => x.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.ProposedConfig).IsRequired().HasColumnType("jsonb").HasDefaultValue("{}");
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.RespondedAtUtc);

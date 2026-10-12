@@ -1,6 +1,7 @@
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Kernel.Domain;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Domain.Events;
 
 namespace TurnBasedGame.ChatService.Domain.Entities;
 
@@ -39,17 +40,48 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
         return ParticipantAId == playerId || ParticipantBId == playerId;
     }
 
+    public Guid? GetOtherParticipant(Guid playerId)
+    {
+        if (ParticipantAId == playerId) return ParticipantBId;
+        if (ParticipantBId == playerId) return ParticipantAId;
+        return null;
+    }
+
     public Message SendMessage(Guid? senderId, string body)
     {
         var message = Message.Create(Id, senderId, body);
         _messages.Add(message);
+
+        if (senderId is not null)
+        {
+            var recipientId = GetOtherParticipant(senderId.Value);
+            if (recipientId is not null)
+            {
+                AddDomainEvent(new MessageSentDomainEvent(
+                    Id, message.Id, senderId.Value, recipientId.Value,
+                    Truncate(body), message.SentAtUtc));
+            }
+        }
+
         return message;
     }
 
-    public Message SendSystemMessage(string body)
+    public Message SendSystemMessage(string body, Guid? issuedByAdminId = null)
     {
         var message = Message.Create(Id, null, body);
         _messages.Add(message);
+
+        if (issuedByAdminId is not null)
+        {
+            AddDomainEvent(new SystemBroadcastSentDomainEvent(
+                Id, message.Id, Truncate(body), issuedByAdminId.Value));
+        }
+
         return message;
+    }
+
+    private static string Truncate(string body, int maxLength = 120)
+    {
+        return body.Length <= maxLength ? body : body[..maxLength];
     }
 }

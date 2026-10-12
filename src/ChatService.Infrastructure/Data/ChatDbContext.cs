@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using TurnBasedGame.ChatService.Domain.Entities;
 
@@ -16,5 +17,6 @@ public sealed class ChatDbContext : DbContext
     {
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(ChatDbContext).Assembly);
+        builder.AddTransactionalOutboxEntities();
     }
 }

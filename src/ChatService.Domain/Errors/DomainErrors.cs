@@ -43,6 +43,10 @@ public static class DomainErrors
             new("Invite.NotInviter", $"Player is not the inviter of invite '{inviteId}'.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId });
 
+        public static Error Expired(Guid inviteId) =>
+            new("Invite.Expired", $"Invite '{inviteId}' has expired.",
+                new Dictionary<string, object> { ["inviteId"] = inviteId });
+
         public static Error AlreadyPending(Guid conversationId) =>
             new("Invite.AlreadyPending", $"A pending invite already exists for conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId });

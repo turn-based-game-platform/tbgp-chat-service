@@ -14,7 +14,7 @@ public sealed class AdminBroadcastCommandHandler(IConversationRepository convers
         if (conversation is null)
             return DomainErrors.Conversation.NotFound(cmd.ConversationId);
 
-        conversation.SendSystemMessage(cmd.Body);
+        conversation.SendSystemMessage(cmd.Body, cmd.AdminId);
         return Result.Success();
     }
 }

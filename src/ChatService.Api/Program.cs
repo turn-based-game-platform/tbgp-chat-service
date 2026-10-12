@@ -1,6 +1,9 @@
 using FluentValidation;
+using MassTransit;
 using MediatR;
+using Platform.Shared.Contracts.ChatService;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Messaging;
 using Platform.Shared.Web;
 using Serilog;
 using Serilog.Events;
@@ -9,6 +12,7 @@ using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application;
 using TurnBasedGame.ChatService.Application.Validation;
 using TurnBasedGame.ChatService.Infrastructure;
+using TurnBasedGame.ChatService.Infrastructure.Data;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -33,6 +37,22 @@ try
         ?? throw new InvalidOperationException("Connection string 'Default' is required.");
 
     builder.Services.AddChatInfrastructure(connectionString);
+
+    var kafkaServers = builder.Configuration["Kafka:BootstrapServers"]
+        ?? "localhost:9092";
+    builder.Services.AddPlatformMassTransit<ChatDbContext>(
+        kafkaServers,
+        "chat-service",
+        rider =>
+        {
+            rider.AddProducer<MessageSentEvent>("chat-service.message-sent");
+            rider.AddProducer<InviteCreatedEvent>("chat-service.invite-created");
+            rider.AddProducer<InviteAcceptedEvent>("chat-service.invite-accepted");
+            rider.AddProducer<InviteDeclinedEvent>("chat-service.invite-declined");
+            rider.AddProducer<InviteCancelledEvent>("chat-service.invite-cancelled");
+            rider.AddProducer<InviteExpiredEvent>("chat-service.invite-expired");
+            rider.AddProducer<SystemBroadcastSentEvent>("chat-service.system-broadcast-sent");
+        });
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
