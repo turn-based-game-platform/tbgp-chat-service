@@ -19,8 +19,7 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedBy).HasMaxLength(100);
-        builder.HasMany(x => x.Messages).WithOne().HasForeignKey("conversation_id").OnDelete(DeleteBehavior.Cascade);
-        builder.Ignore(x => x.Messages);
+        builder.HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
         builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
     }
 }
