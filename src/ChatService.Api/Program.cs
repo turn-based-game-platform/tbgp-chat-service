@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Security;
 using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.ChatService.Api.Endpoints;
@@ -22,6 +23,10 @@ try
 
     builder.Services.AddChatInfrastructure(builder.Configuration);
     builder.Services.AddChatMessaging(builder.Configuration);
+
+    builder.Services.AddPlatformSecurity(
+        builder.Configuration["Auth:Authority"] ?? "http://localhost:5100",
+        builder.Configuration["Auth:Audience"] ?? "turn-based-game-platform");
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
