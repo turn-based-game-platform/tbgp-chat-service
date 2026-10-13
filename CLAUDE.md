@@ -4,12 +4,12 @@
 .NET 10 microservice — Clean Architecture / DDD / CQRS.
 
 ## Domain Responsibility
-P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled`). Domain events are published via Kafka using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit Kafka producer).
+P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled`). Domain events are published via RabbitMQ using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit RabbitMQ producer).
 
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
 - **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
-- **Messaging:** MassTransit 8.3, Kafka (Outbox via `MassTransit.EntityFrameworkCore`)
+- **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
 - **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 11.11
 - **Logging:** Serilog (structured, English-only messages)
@@ -29,7 +29,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **try/catch in endpoints** — centralized `IExceptionHandler` via `Platform.Shared.Web`
 
 ## Architectural Rules
-- **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, Kafka/Outbox) → Api (Minimal APIs, Program.cs DI)
+- **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, RabbitMQ/Outbox) → Api (Minimal APIs, Program.cs DI)
 - **DDD Aggregates:** `Conversation` and `Invite` are separate aggregate roots; `Message` is a child of `Conversation`, `InviteStatusHistory` is a child of `Invite`. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
 - **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`, `Pending → Expired`. Transitions are irreversible. Enforced in domain methods, not in application layer. Expiration is lazy: `Accept()` rejects if `ExpiresAtUtc <= UtcNow` (no background worker).
 - **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
