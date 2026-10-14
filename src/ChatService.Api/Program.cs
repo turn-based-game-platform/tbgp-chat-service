@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Security;
 using Platform.Shared.Web;
 using Serilog;
@@ -9,6 +10,7 @@ using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application;
 using TurnBasedGame.ChatService.Application.Validation;
 using TurnBasedGame.ChatService.Infrastructure;
+using TurnBasedGame.ChatService.Infrastructure.Data;
 
 LoggingExtensions.ConfigurePlatformBootstrapLogger();
 
@@ -45,6 +47,10 @@ try
     app.UseAuthorization();
     app.MapChatEndpoints();
     app.UsePlatformWeb();
+
+    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    app.ApplyMigrations<ChatDbContext>();
+
     app.Run();
 }
 catch (Exception ex)
