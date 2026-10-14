@@ -34,8 +34,7 @@ public sealed class RabbitMqDeliveryTests
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        _rabbitMq = new RabbitMqBuilder()
-            .WithImage("rabbitmq:3-management")
+        _rabbitMq = new RabbitMqBuilder("rabbitmq:3-management")
             .Build();
 
         await _rabbitMq.StartAsync();
