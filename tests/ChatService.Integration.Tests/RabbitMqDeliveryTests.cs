@@ -11,7 +11,6 @@ using Platform.Shared.Contracts.ChatService;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Messaging;
-using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Domain.Entities;
@@ -29,30 +28,22 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 [TestFixture]
 public sealed class RabbitMqDeliveryTests
 {
-    private PostgreSqlContainer _postgres = null!;
     private RabbitMqContainer _rabbitMq = null!;
     private IHost _host = null!;
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        _postgres = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
-            .WithDatabase("chat_service")
-            .WithUsername("chat_service_user")
-            .WithPassword("test")
-            .Build();
-
         _rabbitMq = new RabbitMqBuilder()
             .WithImage("rabbitmq:3-management")
             .Build();
 
-        await Task.WhenAll(_postgres.StartAsync(), _rabbitMq.StartAsync());
+        await _rabbitMq.StartAsync();
 
         var builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:Default"] = _postgres.GetConnectionString(),
+            ["ConnectionStrings:Default"] = SharedTestInfrastructure.ConnectionString,
             ["RabbitMQ:Host"] = _rabbitMq.GetConnectionString()
         });
 
@@ -84,9 +75,6 @@ public sealed class RabbitMqDeliveryTests
             await _host.StopAsync();
             _host.Dispose();
         }
-
-        if (_postgres is not null)
-            await _postgres.DisposeAsync();
 
         if (_rabbitMq is not null)
             await _rabbitMq.DisposeAsync();

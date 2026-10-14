@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
-using Testcontainers.PostgreSql;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Queries.GetConversations;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
@@ -25,25 +24,15 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 [TestFixture]
 public sealed class ChatQueryTests
 {
-    private PostgreSqlContainer _container = null!;
     private ServiceProvider _provider = null!;
 
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        _container = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
-            .WithDatabase("chat_service")
-            .WithUsername("chat_service_user")
-            .WithPassword("test")
-            .Build();
-
-        await _container.StartAsync();
-
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = _container.GetConnectionString()
+                ["ConnectionStrings:Default"] = SharedTestInfrastructure.ConnectionString
             })
             .Build();
 
@@ -67,8 +56,6 @@ public sealed class ChatQueryTests
     {
         if (_provider is not null)
             await _provider.DisposeAsync();
-        if (_container is not null)
-            await _container.DisposeAsync();
     }
 
     [Test]
