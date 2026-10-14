@@ -44,7 +44,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 ## Naming Conventions
 - Solution: `ChatService.sln`
 - Projects: `TurnBasedGame.ChatService.Domain`, `.Application`, `.Infrastructure`, `.Api`
-- Tests: `TurnBasedGame.ChatService.Domain.Tests`, `.Integration.Tests`
+- Tests: `TurnBasedGame.ChatService.Domain.Tests`, `.Infrastructure.Tests`, `.Integration.Tests`
 - DB tables/columns: `snake_case` (e.g., `conversations`, `created_at_utc`)
 - Endpoints: grouped in `ChatEndpoints.cs` as extension methods on `IEndpointRouteBuilder`
 
