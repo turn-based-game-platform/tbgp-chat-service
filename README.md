@@ -28,9 +28,12 @@ Clean Architecture / DDD / CQRS — four layers:
 | Method | Route | Access |
 |---|---|---|
 | `GET` | `/conversations` | Player |
+| `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
 | `GET` | `/conversations/{id}/messages` | Player |
 | `POST` | `/conversations/{id}/messages` | Player |
-| `POST` | `/conversations/{id}/invites` | Player |
+| `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
+| `GET` | `/invites/mine` | Player |
+| `GET` | `/invites/{id}` | Player |
 | `POST` | `/invites/{id}/accept` | Player |
 | `POST` | `/invites/{id}/decline` | Player |
 | `POST` | `/invites/{id}/cancel` | Player |
