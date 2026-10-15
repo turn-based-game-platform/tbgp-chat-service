@@ -1,4 +1,4 @@
-﻿# Chat Service
+# Chat Service
 
 P2P 1:1 messaging microservice for the Turn-Based Game Platform. Manages conversations, messages, and an invite state machine with RabbitMQ/Outbox integration for reliable event publishing.
 
