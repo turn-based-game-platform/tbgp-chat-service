@@ -8,10 +8,13 @@ using TurnBasedGame.ChatService.Application.Commands.CancelInvite;
 using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 using TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
+using TurnBasedGame.ChatService.Application.Commands.StartConversation;
 using TurnBasedGame.ChatService.Application.Dto;
 using TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
 using TurnBasedGame.ChatService.Application.Queries.GetConversations;
+using TurnBasedGame.ChatService.Application.Queries.GetInvite;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
+using TurnBasedGame.ChatService.Application.Queries.GetMyInvites;
 
 namespace TurnBasedGame.ChatService.Api.Endpoints;
 
@@ -22,10 +25,13 @@ public static class ChatEndpoints
         var group = app.MapGroup("/conversations").WithTags("Chat");
 
         group.MapGet("/", GetConversations).RequireAuthorization();
+        group.MapPost("/", StartConversation).RequireAuthorization();
         group.MapGet("/{id:guid}/messages", GetMessages).RequireAuthorization();
         group.MapPost("/{id:guid}/messages", SendMessage).RequireAuthorization();
         group.MapPost("/{id:guid}/invites", CreateInvite).RequireAuthorization();
 
+        app.MapGet("/invites/mine", GetMyInvites).RequireAuthorization();
+        app.MapGet("/invites/{id:guid}", GetInvite).RequireAuthorization();
         app.MapPost("/invites/{id:guid}/accept", AcceptInvite).RequireAuthorization();
         app.MapPost("/invites/{id:guid}/decline", DeclineInvite).RequireAuthorization();
         app.MapPost("/invites/{id:guid}/cancel", CancelInvite).RequireAuthorization();
@@ -41,6 +47,32 @@ public static class ChatEndpoints
         if (!Guid.TryParse(userContext.UserId, out var userId))
             return Results.Unauthorized();
         var result = await mediator.Send(new GetConversationsQuery(userId), ct);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> StartConversation(
+        StartConversationRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+
+        var result = await mediator.Send(new StartConversationCommand(userId, request.OtherPlayerId), ct);
+        return result.IsSuccess
+            ? Results.Ok(new { conversationId = result.Value })
+            : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> GetInvite(Guid id, IMediator mediator, CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetInviteQuery(id), ct);
+        return result is null ? Results.NotFound() : Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetMyInvites(IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+            return Results.Unauthorized();
+        var result = await mediator.Send(new GetMyInvitesQuery(userId), ct);
         return Results.Ok(result);
     }
 
@@ -63,7 +95,9 @@ public static class ChatEndpoints
         if (!Guid.TryParse(userContext.UserId, out var userId))
             return Results.Unauthorized();
         var result = await mediator.Send(new CreateInviteCommand(id, userId, request.InviteeId), ct);
-        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+        return result.IsSuccess
+            ? Results.Ok(new { inviteId = result.Value })
+            : Results.BadRequest(result.Errors);
     }
 
     private static async Task<IResult> AcceptInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
@@ -108,3 +142,4 @@ public static class ChatEndpoints
 public sealed record SendMessageRequest(string Body);
 public sealed record CreateInviteRequest(Guid InviteeId);
 public sealed record AdminBroadcastRequest(string Body);
+public sealed record StartConversationRequest(Guid OtherPlayerId);

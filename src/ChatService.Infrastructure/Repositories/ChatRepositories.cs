@@ -53,6 +53,12 @@ public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
             .Where(i => i.Status == InviteStatus.Pending && i.ExpiresAtUtc < DateTime.UtcNow)
             .ToListAsync(ct);
 
+    public async Task<List<Invite>> GetByPlayerIdAsync(Guid playerId, CancellationToken ct = default)
+        => await context.Invites
+            .Where(i => i.InviterId == playerId || i.InviteeId == playerId)
+            .OrderByDescending(i => i.CreatedAtUtc)
+            .ToListAsync(ct);
+
     public async Task AddAsync(Invite invite, CancellationToken ct = default)
         => await context.Invites.AddAsync(invite, ct);
 }
