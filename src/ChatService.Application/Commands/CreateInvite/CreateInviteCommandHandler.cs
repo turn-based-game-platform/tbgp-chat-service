@@ -9,10 +9,13 @@ namespace TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 public sealed class CreateInviteCommandHandler(
     IConversationRepository conversationRepo,
     IInviteRepository inviteRepo)
-    : IRequestHandler<CreateInviteCommand, Result>
+    : IRequestHandler<CreateInviteCommand, Result<Guid>>
 {
-    public async Task<Result> Handle(CreateInviteCommand cmd, CancellationToken ct)
+    public async Task<Result<Guid>> Handle(CreateInviteCommand cmd, CancellationToken ct)
     {
+        if (cmd.InviterId == cmd.InviteeId)
+            return DomainErrors.Invite.SelfInvite();
+
         var conversation = await conversationRepo.GetByIdAsync(cmd.ConversationId, ct);
         if (conversation is null)
             return DomainErrors.Conversation.NotFound(cmd.ConversationId);
@@ -29,6 +32,6 @@ public sealed class CreateInviteCommandHandler(
 
         var invite = Invite.Create(cmd.ConversationId, cmd.InviterId, cmd.InviteeId);
         await inviteRepo.AddAsync(invite, ct);
-        return Result.Success();
+        return Result<Guid>.Success(invite.Id);
     }
 }

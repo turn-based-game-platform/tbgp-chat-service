@@ -4,4 +4,4 @@ using Platform.Shared.Kernel.Primitives;
 
 namespace TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 
-public sealed record CreateInviteCommand(Guid ConversationId, Guid InviterId, Guid InviteeId) : IRequest<Result>, ICommand<Result>;
+public sealed record CreateInviteCommand(Guid ConversationId, Guid InviterId, Guid InviteeId) : IRequest<Result<Guid>>, ICommand<Result<Guid>>;
