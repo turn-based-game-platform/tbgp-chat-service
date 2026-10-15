@@ -13,6 +13,9 @@ public static class DomainErrors
         public static Error NotParticipant(Guid conversationId, Guid playerId) =>
             new("Conversation.NotParticipant", $"Player '{playerId}' is not a participant of conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId, ["playerId"] = playerId });
+
+        public static Error SelfConversation() =>
+            new("Conversation.SelfConversation", "A player cannot start a conversation with themselves.");
     }
 
     public static class Message
@@ -50,5 +53,8 @@ public static class DomainErrors
         public static Error AlreadyPending(Guid conversationId) =>
             new("Invite.AlreadyPending", $"A pending invite already exists for conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId });
+
+        public static Error SelfInvite() =>
+            new("Invite.SelfInvite", "A player cannot invite themselves.");
     }
 }
