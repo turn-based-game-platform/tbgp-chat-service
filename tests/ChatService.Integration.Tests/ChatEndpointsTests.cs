@@ -1,0 +1,166 @@
+using System.Net;
+using System.Net.Http.Json;
+using FluentAssertions;
+using NUnit.Framework;
+
+namespace TurnBasedGame.ChatService.Integration.Tests;
+
+/// <summary>
+/// HTTP-level tests for the chat endpoints: participant ownership on conversation/invite
+/// reads, non-participant write rejection, invite-transition authorization, and admin-scope
+/// enforcement (401 anonymous, 403 non-admin).
+/// </summary>
+[TestFixture]
+public sealed class ChatEndpointsTests : ChatWebAppTestBase
+{
+    // ---- Messages ----
+
+    [Test]
+    public async Task GetMessages_AsParticipant_Returns200()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+
+        using var client = AsPlayer(alice);
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task GetMessages_AsNonParticipant_Returns404()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task GetMessages_Anonymous_Returns401()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = Anonymous();
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task SendMessage_AsNonParticipant_Returns400()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
+        var response = await client.PostAsJsonAsync($"/conversations/{conversationId}/messages", new { body = "intruder" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    // ---- Invites ----
+
+    [Test]
+    public async Task GetInvite_AsParticipant_Returns200()
+    {
+        var inviter = Guid.CreateVersion7();
+        var invitee = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(inviter, invitee);
+        var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
+
+        using var client = AsPlayer(invitee);
+        var response = await client.GetAsync($"/invites/{inviteId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task GetInvite_AsNonParticipant_Returns404()
+    {
+        var inviter = Guid.CreateVersion7();
+        var invitee = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(inviter, invitee);
+        var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
+        var response = await client.GetAsync($"/invites/{inviteId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task AcceptInvite_AsNonInvitee_Returns409()
+    {
+        var inviter = Guid.CreateVersion7();
+        var invitee = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(inviter, invitee);
+        var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // not the invitee
+        var response = await client.PostAsync($"/invites/{inviteId}/accept", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task CancelInvite_AsNonInviter_Returns409()
+    {
+        var inviter = Guid.CreateVersion7();
+        var invitee = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(inviter, invitee);
+        var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
+
+        using var client = AsPlayer(invitee); // invitee cannot cancel; only inviter can
+        var response = await client.PostAsync($"/invites/{inviteId}/cancel", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    // ---- Admin ----
+
+    [Test]
+    public async Task AdminMessages_AsAdmin_Returns200()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = AsAdmin(Guid.CreateVersion7());
+        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task AdminMessages_AsNonAdmin_Returns403()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = AsPlayer(Guid.CreateVersion7());
+        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task AdminBroadcast_Anonymous_Returns401()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = Anonymous();
+        var response = await client.PostAsJsonAsync($"/admin/conversations/{conversationId}/broadcast", new { body = "maintenance at 22:00" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task AdminBroadcast_AsAdmin_Returns200()
+    {
+        var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        using var client = AsAdmin(Guid.CreateVersion7());
+        var response = await client.PostAsJsonAsync($"/admin/conversations/{conversationId}/broadcast", new { body = "maintenance at 22:00" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+}
