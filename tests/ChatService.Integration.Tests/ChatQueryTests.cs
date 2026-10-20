@@ -55,7 +55,9 @@ public sealed class ChatQueryTests
     public async Task OneTimeTearDown()
     {
         if (_provider is not null)
+        {
             await _provider.DisposeAsync();
+        }
     }
 
     [Test]
@@ -79,7 +81,9 @@ public sealed class ChatQueryTests
         await db.SaveChangesAsync();
 
         // Bob reads the conversation history.
-        var (items, totalCount) = await mediator.Send(new GetMessagesQuery(conversation.Id, 1, 10));
+        var result = await mediator.Send(new GetMessagesQuery(conversation.Id, bob, 1, 10));
+        result.Should().NotBeNull();
+        var (items, totalCount) = result!.Value;
 
         totalCount.Should().Be(2);
         items.Should().HaveCount(2);

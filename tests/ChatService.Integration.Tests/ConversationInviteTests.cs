@@ -56,7 +56,9 @@ public sealed class ConversationInviteTests
     public async Task OneTimeTearDown()
     {
         if (_provider is not null)
+        {
             await _provider.DisposeAsync();
+        }
     }
 
     [Test]
@@ -162,7 +164,7 @@ public sealed class ConversationInviteTests
         await db.SaveChangesAsync();
 
         var created = await mediator.Send(new CreateInviteCommand(conversation.Id, alice, bob));
-        var invite = await mediator.Send(new GetInviteQuery(created.Value));
+        var invite = await mediator.Send(new GetInviteQuery(created.Value, alice));
 
         invite.Should().NotBeNull();
         invite!.Id.Should().Be(created.Value);
