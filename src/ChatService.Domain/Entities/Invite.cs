@@ -49,11 +49,19 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
     public Result Accept(Guid byPlayerId)
     {
         if (Status != InviteStatus.Pending)
+        {
             return DomainErrors.Invite.NotPending(Id);
+        }
+
         if (byPlayerId != InviteeId)
+        {
             return DomainErrors.Invite.NotInvitee(Id);
+        }
+
         if (ExpiresAtUtc <= DateTime.UtcNow)
+        {
             return DomainErrors.Invite.Expired(Id);
+        }
 
         Transition(InviteStatus.Accepted, byPlayerId);
         AddDomainEvent(new InviteAcceptedDomainEvent(Id, ConversationId, InviterId, InviteeId, ProposedConfig));
@@ -63,9 +71,14 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
     public Result Decline(Guid byPlayerId)
     {
         if (Status != InviteStatus.Pending)
+        {
             return DomainErrors.Invite.NotPending(Id);
+        }
+
         if (byPlayerId != InviteeId)
+        {
             return DomainErrors.Invite.NotInvitee(Id);
+        }
 
         Transition(InviteStatus.Declined, byPlayerId);
         AddDomainEvent(new InviteDeclinedDomainEvent(Id, ConversationId, InviterId, InviteeId));
@@ -75,9 +88,14 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
     public Result Cancel(Guid byPlayerId)
     {
         if (Status != InviteStatus.Pending)
+        {
             return DomainErrors.Invite.NotPending(Id);
+        }
+
         if (byPlayerId != InviterId)
+        {
             return DomainErrors.Invite.NotInviter(Id);
+        }
 
         Transition(InviteStatus.Cancelled, byPlayerId);
         AddDomainEvent(new InviteCancelledDomainEvent(Id, ConversationId, InviterId, InviteeId));
@@ -87,7 +105,9 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
     public Result Expire()
     {
         if (Status != InviteStatus.Pending)
+        {
             return DomainErrors.Invite.NotPending(Id);
+        }
 
         Transition(InviteStatus.Expired, null);
         AddDomainEvent(new InviteExpiredDomainEvent(Id, ConversationId, InviterId, InviteeId));

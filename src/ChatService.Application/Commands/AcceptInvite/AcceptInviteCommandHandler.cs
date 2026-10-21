@@ -12,7 +12,9 @@ public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo)
     {
         var invite = await inviteRepo.GetByIdAsync(cmd.InviteId, ct);
         if (invite is null)
+        {
             return DomainErrors.Invite.NotFound(cmd.InviteId);
+        }
 
         return invite.Accept(cmd.PlayerId);
     }

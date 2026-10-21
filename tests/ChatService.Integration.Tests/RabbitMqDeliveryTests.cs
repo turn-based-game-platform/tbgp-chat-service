@@ -76,7 +76,9 @@ public sealed class RabbitMqDeliveryTests
         }
 
         if (_rabbitMq is not null)
+        {
             await _rabbitMq.DisposeAsync();
+        }
     }
 
     [Test]
@@ -117,7 +119,9 @@ public sealed class RabbitMqDeliveryTests
         {
             var message = TestMessageConsumer.Received.FirstOrDefault(m => m.ConversationId == conversationId);
             if (message is not null)
+            {
                 return message;
+            }
 
             await Task.Delay(200);
         }

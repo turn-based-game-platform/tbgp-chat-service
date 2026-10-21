@@ -12,7 +12,9 @@ public sealed class CancelInviteCommandHandler(IInviteRepository inviteRepo)
     {
         var invite = await inviteRepo.GetByIdAsync(cmd.InviteId, ct);
         if (invite is null)
+        {
             return DomainErrors.Invite.NotFound(cmd.InviteId);
+        }
 
         return invite.Cancel(cmd.PlayerId);
     }

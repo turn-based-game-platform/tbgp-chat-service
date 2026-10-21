@@ -42,8 +42,16 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
 
     public Guid? GetOtherParticipant(Guid playerId)
     {
-        if (ParticipantAId == playerId) return ParticipantBId;
-        if (ParticipantBId == playerId) return ParticipantAId;
+        if (ParticipantAId == playerId)
+        {
+            return ParticipantBId;
+        }
+
+        if (ParticipantBId == playerId)
+        {
+            return ParticipantAId;
+        }
+
         return null;
     }
 

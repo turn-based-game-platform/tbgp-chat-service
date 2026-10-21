@@ -12,11 +12,15 @@ public sealed class StartConversationCommandHandler(IConversationRepository conv
     public async Task<Result<Guid>> Handle(StartConversationCommand cmd, CancellationToken ct)
     {
         if (cmd.InitiatorId == cmd.OtherPlayerId)
+        {
             return DomainErrors.Conversation.SelfConversation();
+        }
 
         var existing = await conversationRepo.GetByParticipantsAsync(cmd.InitiatorId, cmd.OtherPlayerId, ct);
         if (existing is not null)
+        {
             return Result<Guid>.Success(existing.Id);
+        }
 
         var conversation = Conversation.Create(cmd.InitiatorId, cmd.OtherPlayerId);
         await conversationRepo.AddAsync(conversation, ct);
