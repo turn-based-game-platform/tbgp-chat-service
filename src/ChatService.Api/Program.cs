@@ -1,5 +1,6 @@
 using FluentValidation;
 using MediatR;
+using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Security;
@@ -25,6 +26,10 @@ try
 
     builder.Services.AddChatInfrastructure(builder.Configuration);
     builder.Services.AddChatMessaging(builder.Configuration);
+
+    // Shared Redis for caching immutable conversation participants (read-authz). No
+    // eviction needed (participants never change), so no cache-invalidation behavior.
+    builder.Services.AddPlatformRedis(builder.Configuration);
 
     builder.Services.AddPlatformSecurity(
         builder.Configuration["Auth:Authority"] ?? "http://localhost:5100",

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
@@ -32,7 +33,8 @@ public sealed class ChatQueryTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = SharedTestInfrastructure.ConnectionString
+                ["ConnectionStrings:Default"] = SharedTestInfrastructure.ConnectionString,
+                ["ConnectionStrings:redis"] = SharedTestInfrastructure.RedisConnectionString
             })
             .Build();
 
@@ -40,6 +42,7 @@ public sealed class ChatQueryTests
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddChatInfrastructure(configuration);
+        services.AddPlatformRedis(configuration);
         services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
         services.AddPlatformBehaviors();
