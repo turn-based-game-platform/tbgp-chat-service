@@ -1,0 +1,79 @@
+using FluentValidation;
+using MediatR;
+using Platform.Shared.Caching;
+using Platform.Shared.Infrastructure;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Security;
+using Platform.Shared.Web;
+using Serilog;
+using TurnBasedGame.ChatService.Api.Endpoints;
+using TurnBasedGame.ChatService.Application.Commands.SendMessage;
+using TurnBasedGame.ChatService.Application;
+using TurnBasedGame.ChatService.Application.Validation;
+using TurnBasedGame.ChatService.Infrastructure;
+using TurnBasedGame.ChatService.Infrastructure.Data;
+
+LoggingExtensions.ConfigurePlatformBootstrapLogger();
+
+try
+{
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.UsePlatformSerilog();
+
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddPlatformOpenApi();
+
+    builder.Services.AddChatInfrastructure(builder.Configuration);
+    builder.Services.AddChatMessaging(builder.Configuration);
+
+    // Shared Redis for caching immutable conversation participants (read-authz). No
+    // eviction needed (participants never change), so no cache-invalidation behavior.
+    builder.Services.AddPlatformRedis(builder.Configuration);
+
+    builder.Services.AddPlatformSecurity(
+        builder.Configuration["Auth:Authority"] ?? "http://localhost:5100",
+        builder.Configuration["Auth:Audience"] ?? "turn-based-game-platform",
+        builder.Configuration.GetValue<bool>("Auth:RequireHttpsMetadata"));
+
+    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
+    builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
+    // Platform behaviors first (Logging wraps SaveChanges), then service ValidationBehavior.
+    builder.Services.AddPlatformBehaviors();
+    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+
+    builder.Services.AddPlatformWeb();
+
+    var app = builder.Build();
+
+    app.UsePlatformRequestLogging();
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.UsePlatformSwagger();
+    }
+
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.MapChatEndpoints();
+    app.MapPlatformVersion("chat-service");
+    app.UsePlatformWeb();
+
+    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    app.ApplyMigrations<ChatDbContext>();
+
+    app.Run();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Application terminated unexpectedly");
+}
+finally
+{
+    Log.CloseAndFlush();
+}
+
+/// <summary>
+/// Exposed for integration tests (WebApplicationFactory).
+/// </summary>
+public partial class Program { }

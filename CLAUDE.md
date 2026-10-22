@@ -1,0 +1,74 @@
+# tbgp-chat-service — AI Agent Instructions
+
+## Project Type
+.NET 10 microservice — Clean Architecture / DDD / CQRS.
+
+## Domain Responsibility
+P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled`). Domain events are published via RabbitMQ using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit RabbitMQ producer).
+
+## Technology Stack
+- **Runtime:** .NET 10, C# 14
+- **ORM:** EF Core 10.0, Npgsql (PostgreSQL 16+), xmin concurrency
+- **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
+- **CQRS:** MediatR 12.4 (commands/queries only, NOT notifications)
+- **Validation:** FluentValidation 11.11
+- **Logging:** Serilog (structured, English-only messages)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
+
+## Forbidden Patterns
+- **AutoMapper** — use explicit static `FromEntity()` factory methods
+- **MediatR as event bus** — `INotification` must not be used
+- **Data Annotations for EF mapping** — use `IEntityTypeConfiguration<T>` exclusively
+- **Custom IUnitOfWork** — `DbContext.SaveChangesAsync()` is the unit of work
+- **Custom RowVersion** — use PostgreSQL `xmin` via `.UseXminAsConcurrencyToken()`
+- **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
+- **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `ChatDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
+- **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
+- **In-memory DB for tests** — use Testcontainers (real PostgreSQL container)
+- **Controllers** — Minimal APIs only, `ControllerBase` forbidden
+- **try/catch in endpoints** — centralized `IExceptionHandler` via `Platform.Shared.Web`
+
+## Architectural Rules
+- **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, RabbitMQ/Outbox) → Api (Minimal APIs, Program.cs DI)
+- **DDD Aggregates:** `Conversation` and `Invite` are separate aggregate roots; `Message` is a child of `Conversation`, `InviteStatusHistory` is a child of `Invite`. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
+- **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`, `Pending → Expired`. Transitions are irreversible. Enforced in domain methods, not in application layer. Expiration is lazy: `Accept()` rejects if `ExpiresAtUtc <= UtcNow` (no background worker).
+- **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
+- **Primary constructors** everywhere possible
+- **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
+- **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
+- **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
+- **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
+- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher/StateHistory) fire inside that single call.
+- **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
+
+## Naming Conventions
+- Solution: `ChatService.sln`
+- Projects: `TurnBasedGame.ChatService.Domain`, `.Application`, `.Infrastructure`, `.Api`
+- Tests: `TurnBasedGame.ChatService.Domain.Tests`, `.Infrastructure.Tests`, `.Integration.Tests`
+- DB tables/columns: `snake_case` (e.g., `conversations`, `created_at_utc`)
+- Endpoints: grouped in `ChatEndpoints.cs` as extension methods on `IEndpointRouteBuilder`
+
+## Endpoints
+| Method | Route | Access |
+|---|---|---|
+| `GET` | `/conversations` | Player |
+| `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
+| `GET` | `/conversations/{id}/messages` | Player |
+| `POST` | `/conversations/{id}/messages` | Player |
+| `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
+| `GET` | `/invites/mine` | Player |
+| `GET` | `/invites/{id}` | Player |
+| `POST` | `/invites/{id}/accept` | Player |
+| `POST` | `/invites/{id}/decline` | Player |
+| `POST` | `/invites/{id}/cancel` | Player |
+| `GET` | `/admin/conversations/{id}/messages` | Admin (`platform.admin` scope) |
+| `POST` | `/admin/conversations/{id}/broadcast` | Admin |
+| `GET` | `/health` | Public |
+| `GET` | `/ready` | Public |
+
+## Build & Test Commands
+```bash
+dotnet build ChatService.sln
+dotnet test ChatService.sln
+dotnet format ChatService.sln
+```
