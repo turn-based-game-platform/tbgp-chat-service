@@ -56,6 +56,7 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapChatEndpoints();
+    app.MapPlatformVersion("chat-service");
     app.UsePlatformWeb();
 
     // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
