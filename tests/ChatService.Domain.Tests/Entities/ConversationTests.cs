@@ -1,6 +1,7 @@
 using FluentAssertions;
 using NUnit.Framework;
 using TurnBasedGame.ChatService.Domain.Entities;
+using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Events;
 
 namespace TurnBasedGame.ChatService.Domain.Tests.Entities;
@@ -86,5 +87,73 @@ public sealed class ConversationTests
 
         message.SenderId.Should().BeNull();
         conversation.Messages.Should().ContainSingle();
+    }
+
+    [Test]
+    public void DeleteMessage_BySender_ShouldSoftDeleteTheMessage()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var message = conversation.SendMessage(alice, "to be deleted");
+
+        var result = conversation.DeleteMessage(message.Id, alice);
+
+        result.IsSuccess.Should().BeTrue();
+        message.IsDeleted.Should().BeTrue();
+        message.DeletedAtUtc.Should().NotBeNull();
+    }
+
+    [Test]
+    public void DeleteMessage_ByNonSender_ShouldReturnNotSender_AndKeepMessage()
+    {
+        var alice = Guid.CreateVersion7();
+        var bob = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, bob);
+        var message = conversation.SendMessage(alice, "alice's message");
+
+        var result = conversation.DeleteMessage(message.Id, bob);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle(e => e.Code == DomainErrors.Message.NotSenderCode);
+        message.IsDeleted.Should().BeFalse();
+    }
+
+    [Test]
+    public void DeleteMessage_SystemMessage_CannotBeDeletedByPlayer()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var system = conversation.SendSystemMessage("system notice");
+
+        var result = conversation.DeleteMessage(system.Id, alice);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle(e => e.Code == DomainErrors.Message.NotSenderCode);
+    }
+
+    [Test]
+    public void DeleteMessage_UnknownMessage_ShouldReturnNotFound()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+
+        var result = conversation.DeleteMessage(Guid.CreateVersion7(), alice);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle(e => e.Code == DomainErrors.Message.NotFoundCode);
+    }
+
+    [Test]
+    public void DeleteMessage_AlreadyDeleted_ShouldBeIdempotent()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var message = conversation.SendMessage(alice, "msg");
+        conversation.DeleteMessage(message.Id, alice);
+
+        var result = conversation.DeleteMessage(message.Id, alice);
+
+        result.IsSuccess.Should().BeTrue();
+        message.IsDeleted.Should().BeTrue();
     }
 }
