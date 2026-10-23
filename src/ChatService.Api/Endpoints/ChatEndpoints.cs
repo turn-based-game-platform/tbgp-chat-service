@@ -7,6 +7,7 @@ using TurnBasedGame.ChatService.Application.Commands.AdminBroadcast;
 using TurnBasedGame.ChatService.Application.Commands.CancelInvite;
 using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 using TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
+using TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Commands.StartConversation;
 using TurnBasedGame.ChatService.Application.Dto;
@@ -15,6 +16,7 @@ using TurnBasedGame.ChatService.Application.Queries.GetConversations;
 using TurnBasedGame.ChatService.Application.Queries.GetInvite;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
 using TurnBasedGame.ChatService.Application.Queries.GetMyInvites;
+using TurnBasedGame.ChatService.Domain.Errors;
 
 namespace TurnBasedGame.ChatService.Api.Endpoints;
 
@@ -28,6 +30,7 @@ public static class ChatEndpoints
         group.MapPost("/", StartConversation).RequireAuthorization();
         group.MapGet("/{id:guid}/messages", GetMessages).RequireAuthorization();
         group.MapPost("/{id:guid}/messages", SendMessage).RequireAuthorization();
+        group.MapDelete("/{id:guid}/messages/{messageId:guid}", DeleteMessage).RequireAuthorization();
         group.MapPost("/{id:guid}/invites", CreateInvite).RequireAuthorization();
 
         app.MapGet("/invites/mine", GetMyInvites).RequireAuthorization();
@@ -111,6 +114,26 @@ public static class ChatEndpoints
 
         var result = await mediator.Send(new SendMessageCommand(id, userId, request.Body), ct);
         return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+    }
+
+    private static async Task<IResult> DeleteMessage(Guid id, Guid messageId, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await mediator.Send(new DeleteMessageCommand(id, messageId, userId), ct);
+        if (result.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        // Sender-only violation → 403; everything else (conversation/message not found, not a
+        // participant) → 404 so we never reveal other players' conversations.
+        return result.Errors[0].Code == DomainErrors.Message.NotSenderCode
+            ? Results.Json(result.Errors, statusCode: StatusCodes.Status403Forbidden)
+            : Results.NotFound();
     }
 
     private static async Task<IResult> CreateInvite(Guid id, CreateInviteRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)

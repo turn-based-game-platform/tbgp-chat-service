@@ -26,13 +26,20 @@ public sealed record MessageDto
     public string Body { get; init; } = null!;
     public DateTime SentAtUtc { get; init; }
 
+    /// <summary>
+    /// True only on the admin monitoring path (which bypasses the soft-delete query filter).
+    /// On player-facing reads deleted messages are hidden entirely, so this is always false there.
+    /// </summary>
+    public bool IsDeleted { get; init; }
+
     public static MessageDto FromEntity(Message entity) => new()
     {
         Id = entity.Id,
         ConversationId = entity.ConversationId,
         SenderId = entity.SenderId,
         Body = entity.Body,
-        SentAtUtc = entity.SentAtUtc
+        SentAtUtc = entity.SentAtUtc,
+        IsDeleted = entity.IsDeleted
     };
 }
 

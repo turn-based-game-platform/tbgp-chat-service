@@ -60,6 +60,61 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    // ---- Delete message ----
+
+    [Test]
+    public async Task DeleteMessage_BySender_Returns204()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "mine to delete");
+
+        using var client = AsPlayer(alice);
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task DeleteMessage_ByOtherParticipant_Returns403()
+    {
+        var alice = Guid.CreateVersion7();
+        var bob = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, bob);
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = AsPlayer(bob); // a participant, but not the sender
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task DeleteMessage_ByNonParticipant_Returns404()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task DeleteMessage_Anonymous_Returns401()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = Anonymous();
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     // ---- Invites ----
 
     [Test]

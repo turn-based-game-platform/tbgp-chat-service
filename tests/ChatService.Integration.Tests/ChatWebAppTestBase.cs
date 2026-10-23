@@ -91,6 +91,17 @@ public abstract class ChatWebAppTestBase
         return conversation.Id;
     }
 
+    protected async Task<Guid> SeedMessageAsync(Guid conversationId, Guid senderId, string body)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+
+        var message = Message.Create(conversationId, senderId, body);
+        db.Messages.Add(message);
+        await db.SaveChangesAsync();
+        return message.Id;
+    }
+
     protected async Task<Guid> SeedInviteAsync(Guid conversationId, Guid inviterId, Guid inviteeId)
     {
         using var scope = Factory.Services.CreateScope();

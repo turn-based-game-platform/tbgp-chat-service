@@ -59,6 +59,9 @@ public sealed class ConversationCacheTests
         public Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
             => Task.FromResult<Conversation?>(conversation);
 
+        public Task<Conversation?> GetWithMessageAsync(Guid conversationId, Guid messageId, CancellationToken ct = default)
+            => Task.FromResult(conversation.Id == conversationId ? conversation : null);
+
         public Task AddAsync(Conversation toAdd, CancellationToken ct = default) => Task.CompletedTask;
     }
 
@@ -68,6 +71,12 @@ public sealed class ConversationCacheTests
             => Task.FromResult(new List<Message>());
 
         public Task<int> CountByConversationIdAsync(Guid conversationId, CancellationToken ct = default)
+            => Task.FromResult(0);
+
+        public Task<List<Message>> GetByConversationIdIncludingDeletedAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
+            => Task.FromResult(new List<Message>());
+
+        public Task<int> CountByConversationIdIncludingDeletedAsync(Guid conversationId, CancellationToken ct = default)
             => Task.FromResult(0);
     }
 }

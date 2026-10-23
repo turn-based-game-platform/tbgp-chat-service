@@ -35,8 +35,14 @@ public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(x => x.SenderId).HasColumnName("sender_id");
         builder.Property(x => x.Body).IsRequired().HasMaxLength(2000);
         builder.Property(x => x.SentAtUtc).IsRequired();
+        builder.Property(x => x.IsDeleted).IsRequired().HasColumnName("is_deleted");
+        builder.Property(x => x.DeletedAtUtc).HasColumnName("deleted_at_utc");
         builder.HasIndex(x => x.ConversationId);
         builder.HasIndex(x => x.SentAtUtc);
+        // Soft-delete: hide deleted messages from all reads. Admin monitoring opts back in
+        // via IgnoreQueryFilters. (Conversation is not soft-deletable, so the EF warning about
+        // a filtered dependent on a required relationship is benign here.)
+        builder.HasQueryFilter(x => !x.IsDeleted);
     }
 }
 
