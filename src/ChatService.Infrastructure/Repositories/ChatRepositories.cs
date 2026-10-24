@@ -12,6 +12,7 @@ public sealed class ConversationRepository(ChatDbContext context) : IConversatio
 
     public async Task<List<Conversation>> GetByParticipantIdAsync(Guid playerId, CancellationToken ct = default)
         => await context.Conversations
+            .AsNoTracking()
             .Where(c => c.ParticipantAId == playerId || c.ParticipantBId == playerId)
             .OrderByDescending(c => c.CreatedAtUtc)
             .ToListAsync(ct);
@@ -35,6 +36,7 @@ public sealed class MessageRepository(ChatDbContext context) : IMessageRepositor
 {
     public async Task<List<Message>> GetByConversationIdAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
         => await context.Messages
+            .AsNoTracking()
             .Where(m => m.ConversationId == conversationId)
             .OrderByDescending(m => m.SentAtUtc)
             .Skip((page - 1) * pageSize)
@@ -46,6 +48,7 @@ public sealed class MessageRepository(ChatDbContext context) : IMessageRepositor
 
     public async Task<List<Message>> GetByConversationIdIncludingDeletedAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
         => await context.Messages
+            .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(m => m.ConversationId == conversationId)
             .OrderByDescending(m => m.SentAtUtc)
@@ -75,6 +78,7 @@ public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
 
     public async Task<List<Invite>> GetByPlayerIdAsync(Guid playerId, CancellationToken ct = default)
         => await context.Invites
+            .AsNoTracking()
             .Where(i => i.InviterId == playerId || i.InviteeId == playerId)
             .OrderByDescending(i => i.CreatedAtUtc)
             .ToListAsync(ct);
