@@ -31,6 +31,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 ## Architectural Rules
 - **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, RabbitMQ/Outbox) → Api (Minimal APIs, Program.cs DI)
 - **DDD Aggregates:** `Conversation` and `Invite` are separate aggregate roots; `Message` is a child of `Conversation`, `InviteStatusHistory` is a child of `Invite`. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
+- **Message soft-delete:** `Message : ISoftDeletable`; deletion goes through the aggregate root (`Conversation.DeleteMessage(messageId, requesterId)`, sender-only). A global query filter hides deleted messages from player reads; admin monitoring reads them via `IgnoreQueryFilters` (`MessageDto.IsDeleted`). No `MessageDeleted` integration event in MVP.
 - **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`, `Pending → Expired`. Transitions are irreversible. Enforced in domain methods, not in application layer. Expiration is lazy: `Accept()` rejects if `ExpiresAtUtc <= UtcNow` (no background worker).
 - **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
 - **Primary constructors** everywhere possible
@@ -55,13 +56,14 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 | `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
 | `GET` | `/conversations/{id}/messages` | Player |
 | `POST` | `/conversations/{id}/messages` | Player |
+| `DELETE` | `/conversations/{id}/messages/{messageId}` | Player (sender only — soft-delete) |
 | `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
 | `GET` | `/invites/mine` | Player |
 | `GET` | `/invites/{id}` | Player |
 | `POST` | `/invites/{id}/accept` | Player |
 | `POST` | `/invites/{id}/decline` | Player |
 | `POST` | `/invites/{id}/cancel` | Player |
-| `GET` | `/admin/conversations/{id}/messages` | Admin (`platform.admin` scope) |
+| `GET` | `/admin/conversations/{id}/messages` | Admin (`platform.admin` scope; includes soft-deleted, flagged `isDeleted`) |
 | `POST` | `/admin/conversations/{id}/broadcast` | Admin |
 | `GET` | `/health` | Public |
 | `GET` | `/ready` | Public |
