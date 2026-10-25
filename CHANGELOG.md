@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to the Chat Service are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-10-25
+
+Baseline — the functionally-complete, green service at the start of continuous changelog tracking.
+
+### Added
+
+- **P2P 1:1 conversations:** get-or-create (`POST /conversations`), list, with timestamps. `Conversation` aggregate root; `Message` is a child.
+- **Messages:** send and list; **sender-only soft-delete** (`DELETE …/messages/{messageId}` via `Conversation.DeleteMessage`, `Message : ISoftDeletable`). A global query filter hides deleted messages from players; admin monitoring reads them (`IgnoreQueryFilters`, flagged `isDeleted`). No `MessageDeleted` event yet.
+- **Invite state machine:** `Pending → Accepted / Declined / Cancelled / Expired`, enforced in domain methods; irreversible transitions. Expiration is lazy (checked on `Accept`, `ExpiresAtUtc = created + 5 min`; no background worker). Accepting an invite is what starts a `GameSession` (via the event).
+- **Admin:** view any conversation's messages (incl. soft-deleted), broadcast a System message to a conversation; live monitoring via the `admin:monitoring` SignalR group.
+- **Messaging (RabbitMQ / Outbox):** produces `MessageSent`, `InviteCreated/Accepted/Declined/Cancelled/Expired`, `SystemBroadcastSent` via the platform `DomainEventDispatcherInterceptor` → Outbox.
+- **Platform conventions:** EF Core 10 + Npgsql, `xmin` concurrency, UUIDv7 PKs, `IAuditable`, Serilog, `/health` + `/ready`, centralized `IExceptionHandler`.
