@@ -1,5 +1,5 @@
 using Platform.Shared.Contracts;
-using Platform.Shared.Contracts.ChatService;
+using TurnBasedGame.Contracts.ChatService;
 using Platform.Shared.Infrastructure.Persistence;
 using Platform.Shared.Kernel.Domain;
 using TurnBasedGame.ChatService.Domain.Events;
