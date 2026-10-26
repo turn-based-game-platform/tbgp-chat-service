@@ -36,7 +36,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
 - **Primary constructors** everywhere possible
 - **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
-- **Exception handling:** `IExceptionHandler` maps `ValidationException`→400, `DomainException`→404/409, other→500
+- **Exception handling:** centralized `IExceptionHandler` (`Platform.Shared.Web`) maps `ValidationException`→400 and `DomainException`→HTTP status by its `DomainErrorKind` (`NotFound`→404, `Forbidden`→403, `Unauthorized`→401, `Validation`→422, `Conflict`→409), other→500 — all as RFC 7807 ProblemDetails carrying `errorCode`/`traceId`/`params`. `Result` failures go through the same envelope via `result.ToProblem(http)`
 - **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness, checks PostgreSQL)
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
 - **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher/StateHistory) fire inside that single call.
