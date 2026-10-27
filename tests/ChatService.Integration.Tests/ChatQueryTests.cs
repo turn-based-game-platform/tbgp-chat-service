@@ -7,7 +7,9 @@ using NUnit.Framework;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
+using TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
+using TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
 using TurnBasedGame.ChatService.Application.Queries.GetConversations;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
 using TurnBasedGame.ChatService.Domain.Entities;
@@ -119,5 +121,39 @@ public sealed class ChatQueryTests
         var bobConversations = await mediator.Send(new GetConversationsQuery(bob));
         bobConversations.Should().ContainSingle();
         bobConversations[0].Id.Should().Be(ab.Id);
+    }
+
+    [Test]
+    public async Task DeleteMessage_HidesFromPlayers_ButAdminStillSeesItFlagged()
+    {
+        using var scope = _provider.CreateScope();
+        var conversationRepo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+
+        var alice = Guid.CreateVersion7();
+        var bob = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, bob);
+        await conversationRepo.AddAsync(conversation, CancellationToken.None);
+        await db.SaveChangesAsync();
+
+        await mediator.Send(new SendMessageCommand(conversation.Id, alice, "keep me"));
+        await mediator.Send(new SendMessageCommand(conversation.Id, alice, "delete me"));
+
+        // Locate the message to delete.
+        var before = await mediator.Send(new GetMessagesQuery(conversation.Id, alice, 1, 10));
+        var target = before!.Value.Items.Single(m => m.Body == "delete me");
+
+        await mediator.Send(new DeleteMessageCommand(conversation.Id, target.Id, alice));
+
+        // Player view: the deleted message is hidden by the global query filter.
+        var playerView = await mediator.Send(new GetMessagesQuery(conversation.Id, bob, 1, 10));
+        playerView!.Value.TotalCount.Should().Be(1);
+        playerView.Value.Items.Should().OnlyContain(m => m.Body == "keep me");
+
+        // Admin monitoring: still sees it, flagged as deleted.
+        var (adminItems, adminTotal) = await mediator.Send(new GetAdminConversationMessagesQuery(conversation.Id, 1, 10));
+        adminTotal.Should().Be(2);
+        adminItems.Should().Contain(m => m.Id == target.Id && m.IsDeleted);
     }
 }

@@ -7,6 +7,7 @@ using TurnBasedGame.ChatService.Application.Commands.AdminBroadcast;
 using TurnBasedGame.ChatService.Application.Commands.CancelInvite;
 using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 using TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
+using TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Commands.StartConversation;
 using TurnBasedGame.ChatService.Application.Dto;
@@ -28,6 +29,7 @@ public static class ChatEndpoints
         group.MapPost("/", StartConversation).RequireAuthorization();
         group.MapGet("/{id:guid}/messages", GetMessages).RequireAuthorization();
         group.MapPost("/{id:guid}/messages", SendMessage).RequireAuthorization();
+        group.MapDelete("/{id:guid}/messages/{messageId:guid}", DeleteMessage).RequireAuthorization();
         group.MapPost("/{id:guid}/invites", CreateInvite).RequireAuthorization();
 
         app.MapGet("/invites/mine", GetMyInvites).RequireAuthorization();
@@ -54,7 +56,7 @@ public static class ChatEndpoints
     }
 
     private static async Task<IResult> StartConversation(
-        StartConversationRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+        StartConversationRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -64,7 +66,7 @@ public static class ChatEndpoints
         var result = await mediator.Send(new StartConversationCommand(userId, request.OtherPlayerId), ct);
         return result.IsSuccess
             ? Results.Ok(new { conversationId = result.Value })
-            : Results.BadRequest(result.Errors);
+            : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
@@ -102,7 +104,7 @@ public static class ChatEndpoints
             : Results.Ok(PageResult<MessageDto>.Create(result.Value.Items, result.Value.TotalCount, page, pageSize));
     }
 
-    private static async Task<IResult> SendMessage(Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> SendMessage(Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -110,10 +112,23 @@ public static class ChatEndpoints
         }
 
         var result = await mediator.Send(new SendMessageCommand(id, userId, request.Body), ct);
-        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
-    private static async Task<IResult> CreateInvite(Guid id, CreateInviteRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> DeleteMessage(Guid id, Guid messageId, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
+    {
+        if (!Guid.TryParse(userContext.UserId, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        // Error kinds carry the semantics: sender-only violation → 403; conversation/message not found
+        // or caller not a participant → 404 (we never reveal other players' conversations exist).
+        var result = await mediator.Send(new DeleteMessageCommand(id, messageId, userId), ct);
+        return result.IsSuccess ? Results.NoContent() : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> CreateInvite(Guid id, CreateInviteRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -123,10 +138,10 @@ public static class ChatEndpoints
         var result = await mediator.Send(new CreateInviteCommand(id, userId, request.InviteeId), ct);
         return result.IsSuccess
             ? Results.Ok(new { inviteId = result.Value })
-            : Results.BadRequest(result.Errors);
+            : result.ToProblem(http);
     }
 
-    private static async Task<IResult> AcceptInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> AcceptInvite(Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -134,10 +149,10 @@ public static class ChatEndpoints
         }
 
         var result = await mediator.Send(new AcceptInviteCommand(id, userId), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
-    private static async Task<IResult> DeclineInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> DeclineInvite(Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -145,10 +160,10 @@ public static class ChatEndpoints
         }
 
         var result = await mediator.Send(new DeclineInviteCommand(id, userId), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
-    private static async Task<IResult> CancelInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> CancelInvite(Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
@@ -156,7 +171,7 @@ public static class ChatEndpoints
         }
 
         var result = await mediator.Send(new CancelInviteCommand(id, userId), ct);
-        return result.IsSuccess ? Results.Ok() : Results.Conflict(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetAdminMessages(Guid id, [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
@@ -165,7 +180,7 @@ public static class ChatEndpoints
         return Results.Ok(PageResult<MessageDto>.Create(items, totalCount, page, pageSize));
     }
 
-    private static async Task<IResult> AdminBroadcast(Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> AdminBroadcast(Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         if (!Guid.TryParse(userContext.UserId, out var adminId))
         {
@@ -173,7 +188,7 @@ public static class ChatEndpoints
         }
 
         var result = await mediator.Send(new AdminBroadcastCommand(id, adminId, request.Body), ct);
-        return result.IsSuccess ? Results.Ok() : Results.BadRequest(result.Errors);
+        return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 }
 

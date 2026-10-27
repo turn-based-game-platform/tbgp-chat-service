@@ -116,7 +116,9 @@ public partial class InitialCreate : Migration
                 conversation_id = table.Column<Guid>(type: "uuid", nullable: false),
                 sender_id = table.Column<Guid>(type: "uuid", nullable: true),
                 Body = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
-                SentAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                SentAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                is_deleted = table.Column<bool>(type: "boolean", nullable: false),
+                deleted_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
             },
             constraints: table =>
             {

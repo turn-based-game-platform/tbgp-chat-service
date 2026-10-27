@@ -50,14 +50,71 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
     }
 
     [Test]
-    public async Task SendMessage_AsNonParticipant_Returns400()
+    public async Task SendMessage_AsNonParticipant_Returns404()
     {
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
         var response = await client.PostAsJsonAsync($"/conversations/{conversationId}/messages", new { body = "intruder" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Non-participant writes are hidden as 404, consistent with the read endpoints — we never
+        // reveal that a conversation the caller is not part of exists.
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---- Delete message ----
+
+    [Test]
+    public async Task DeleteMessage_BySender_Returns204()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "mine to delete");
+
+        using var client = AsPlayer(alice);
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task DeleteMessage_ByOtherParticipant_Returns403()
+    {
+        var alice = Guid.CreateVersion7();
+        var bob = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, bob);
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = AsPlayer(bob); // a participant, but not the sender
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task DeleteMessage_ByNonParticipant_Returns404()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task DeleteMessage_Anonymous_Returns401()
+    {
+        var alice = Guid.CreateVersion7();
+        var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
+        var messageId = await SeedMessageAsync(conversationId, alice, "alice's message");
+
+        using var client = Anonymous();
+        var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     // ---- Invites ----
@@ -91,31 +148,31 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
     }
 
     [Test]
-    public async Task AcceptInvite_AsNonInvitee_Returns409()
+    public async Task AcceptInvite_AsNonInvitee_Returns403()
     {
         var inviter = Guid.CreateVersion7();
         var invitee = Guid.CreateVersion7();
         var conversationId = await SeedConversationAsync(inviter, invitee);
         var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
 
-        using var client = AsPlayer(Guid.CreateVersion7()); // not the invitee
+        using var client = AsPlayer(inviter); // a participant, but not the invitee — only the invitee may accept
         var response = await client.PostAsync($"/invites/{inviteId}/accept", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Test]
-    public async Task CancelInvite_AsNonInviter_Returns409()
+    public async Task CancelInvite_AsNonInviter_Returns403()
     {
         var inviter = Guid.CreateVersion7();
         var invitee = Guid.CreateVersion7();
         var conversationId = await SeedConversationAsync(inviter, invitee);
         var inviteId = await SeedInviteAsync(conversationId, inviter, invitee);
 
-        using var client = AsPlayer(invitee); // invitee cannot cancel; only inviter can
+        using var client = AsPlayer(invitee); // invitee cannot cancel; only the inviter can — authorization failure
         var response = await client.PostAsync($"/invites/{inviteId}/cancel", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     // ---- Admin ----

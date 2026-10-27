@@ -1,6 +1,7 @@
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Kernel.Domain;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Events;
 
 namespace TurnBasedGame.ChatService.Domain.Entities;
@@ -72,6 +73,29 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
         }
 
         return message;
+    }
+
+    /// <summary>
+    /// Soft-deletes a message in this conversation. Only its sender may delete it
+    /// (system messages, <c>SenderId == null</c>, are never deletable this way).
+    /// Idempotent: deleting an already-deleted message succeeds as a no-op. The caller
+    /// must load the conversation with the target message included.
+    /// </summary>
+    public Result DeleteMessage(Guid messageId, Guid requesterId)
+    {
+        var message = _messages.SingleOrDefault(m => m.Id == messageId);
+        if (message is null)
+        {
+            return DomainErrors.Message.NotFound(messageId);
+        }
+
+        if (message.SenderId != requesterId)
+        {
+            return DomainErrors.Message.NotSender(messageId);
+        }
+
+        message.MarkDeleted();
+        return Result.Success();
     }
 
     public Message SendSystemMessage(string body, Guid? issuedByAdminId = null)

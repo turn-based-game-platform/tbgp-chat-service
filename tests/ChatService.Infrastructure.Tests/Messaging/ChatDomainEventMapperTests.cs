@@ -1,6 +1,6 @@
 using FluentAssertions;
 using NUnit.Framework;
-using Platform.Shared.Contracts.ChatService;
+using TurnBasedGame.Contracts.ChatService;
 using TurnBasedGame.ChatService.Domain.Events;
 using TurnBasedGame.ChatService.Infrastructure.Messaging;
 

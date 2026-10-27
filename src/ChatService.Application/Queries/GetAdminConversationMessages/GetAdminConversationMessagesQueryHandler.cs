@@ -9,8 +9,9 @@ public sealed class GetAdminConversationMessagesQueryHandler(IMessageRepository 
 {
     public async Task<(List<MessageDto> Items, int TotalCount)> Handle(GetAdminConversationMessagesQuery query, CancellationToken ct)
     {
-        var messages = await repository.GetByConversationIdAsync(query.ConversationId, query.Page, query.PageSize, ct);
-        var totalCount = await repository.CountByConversationIdAsync(query.ConversationId, ct);
+        // Admin monitoring includes soft-deleted messages (DTO flags them as deleted).
+        var messages = await repository.GetByConversationIdIncludingDeletedAsync(query.ConversationId, query.Page, query.PageSize, ct);
+        var totalCount = await repository.CountByConversationIdIncludingDeletedAsync(query.ConversationId, ct);
         var dtos = messages.Select(MessageDto.FromEntity).ToList();
         return (dtos, totalCount);
     }
