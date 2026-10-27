@@ -7,7 +7,7 @@ P2P 1:1 messaging microservice for the Turn-Based Game Platform. Manages convers
 - **Runtime:** .NET 10, C# 14
 - **Database:** PostgreSQL 16+ (EF Core 10.0, Npgsql), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox pattern via EF Core interceptor)
-- **Validation:** FluentValidation 11.11
+- **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
 - **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
@@ -45,13 +45,13 @@ Clean Architecture / DDD / CQRS — four layers:
 
 ## Key Design Decisions
 
-- **Invite state machine:** `Invite` entity with states `Pending → Accepted / Declined / Cancelled`. State transitions enforced through explicit aggregate root methods.
+- **Invite state machine:** `Invite` entity with states `Pending → Accepted / Declined / Cancelled / Expired`. State transitions enforced through explicit aggregate root methods; expiry is checked lazily on accept (5-minute TTL, no background worker).
 - **Message soft-delete:** a sender can delete their own message (`DELETE …/messages/{messageId}`) via `Conversation.DeleteMessage`; it is soft-deleted (`ISoftDeletable`), hidden from players by a global query filter, and still visible to admin monitoring (flagged `isDeleted`).
 - **RabbitMQ/Outbox:** domain events are captured by an EF Core `SaveChangesInterceptor`, serialized into an Outbox table, and published to RabbitMQ via MassTransit — ensuring at-least-once delivery.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** on all tables via `.UseXminAsConcurrencyToken()`.
 - **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
-- **P2P 1:1 only** for MVP — no group chats.
+- **P2P 1:1 only** today — group chats (with the game lobby replacing the invite) are the next phase.
 
 ## Build & Test
 
