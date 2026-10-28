@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using FluentAssertions;
 using MassTransit;
 using MediatR;
@@ -11,6 +12,7 @@ using TurnBasedGame.Contracts.ChatService;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Messaging;
+using Platform.Shared.Testing;
 using Testcontainers.RabbitMq;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Domain.Entities;
@@ -40,6 +42,7 @@ public sealed class RabbitMqDeliveryTests
         await _rabbitMq.StartAsync();
 
         var builder = Host.CreateApplicationBuilder();
+        builder.Logging.AddPlatformTestLogging();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Default"] = SharedTestInfrastructure.ConnectionString,
@@ -112,6 +115,32 @@ public sealed class RabbitMqDeliveryTests
         received.BodyPreview.Should().Be("Hello Bob!");
     }
 
+    [Test]
+    public async Task SendMessage_ShouldCarryTheRequestTraceThroughTheOutboxToTheConsumer()
+    {
+        TestLog.Arrange("a conversation, and the activity ASP.NET starts for an incoming request");
+        using var scope = _host.Services.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        await repo.AddAsync(conversation, CancellationToken.None);
+        await db.SaveChangesAsync();
+
+        using var request = new Activity("incoming-request").SetIdFormat(ActivityIdFormat.W3C).Start();
+
+        TestLog.Act("send a message: the event goes to the outbox table and is delivered later, in the background");
+        (await mediator.Send(new SendMessageCommand(conversation.Id, alice, "Traced"))).IsSuccess.Should().BeTrue();
+
+        TestLog.Assert("the event envelope and the consumer both carry the request's trace id");
+        var received = await WaitForMessageAsync(conversation.Id, TimeSpan.FromSeconds(30));
+        received.Should().NotBeNull();
+        received!.TraceId.Should().Be(request.TraceId.ToString());
+        TestMessageConsumer.ConsumerTraceIds[conversation.Id].Should().Be(request.TraceId.ToString(),
+            "the background outbox delivery must keep the trace of the request that published the event");
+    }
+
     private static async Task<MessageSentEvent?> WaitForMessageAsync(Guid conversationId, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -135,8 +164,12 @@ public sealed class TestMessageConsumer : IConsumer<MessageSentEvent>
 {
     public static readonly ConcurrentQueue<MessageSentEvent> Received = new();
 
+    /// <summary>The trace the consumer ran under, by conversation.</summary>
+    public static readonly ConcurrentDictionary<Guid, string> ConsumerTraceIds = new();
+
     public Task Consume(ConsumeContext<MessageSentEvent> context)
     {
+        ConsumerTraceIds[context.Message.ConversationId] = Activity.Current?.TraceId.ToString() ?? string.Empty;
         Received.Enqueue(context.Message);
         return Task.CompletedTask;
     }
