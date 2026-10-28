@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 using TurnBasedGame.ChatService.Domain.Entities;
 using TurnBasedGame.ChatService.Domain.Repositories;
@@ -35,7 +36,9 @@ public abstract class ChatWebAppTestBase
             builder.UseSetting("ConnectionStrings:Default", SharedTestInfrastructure.ConnectionString);
             builder.UseSetting("ConnectionStrings:redis", SharedTestInfrastructure.RedisConnectionString);
             builder.UseSetting("RabbitMQ:Host", "localhost");
-            builder.ConfigureLogging(logging => logging.ClearProviders());
+
+            // No broker runs here, so the bus's connection retries are expected noise.
+            builder.ConfigureLogging(logging => logging.AddPlatformTestLogging("MassTransit"));
 
             builder.ConfigureTestServices(services =>
             {
