@@ -7,9 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the participant cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls). Readers are unaffected.
+- **One error contract for the frontend** (`Platform.Shared.*` **1.11.0**): a validation error is a list of `{ field, code, message, params }` under the request's own field names (`body`, `otherPlayerId`, `inviteeId`) with stable codes (`Validation.NotEmpty`, `Validation.NotEqual`, …) — **breaking for a client that parsed the old `errors` dictionary**. A request that cannot be bound is a 400 naming the field, and every error status answers with a problem body carrying `errorCode` + `traceId`, including 401, 403 and an unknown route.
+- **The platform request pipeline:** request validation runs in the shared `ValidationBehavior` (the local copy is gone), and the error middleware runs first, so a failure in authentication answers with a problem body, not an empty 500.
+- `Messaging:Retry` is configured (1 s, 5 s, 15 s) for the consumers this service will get; it has none yet. The events it publishes keep the trace of the request that caused them through the outbox into every consumer.
+
+### Fixed
+
+- **A crash at startup exited with code 0:** the startup failure was logged and swallowed, so an orchestrator saw a clean exit and would not restart the service. The failure is now rethrown and the process exits with an error.
+
 ### Dependencies
 
 - Removed the unused `OpenIddict.AspNetCore` / `OpenIddict.EntityFrameworkCore` **6.1.0** version pins from `Directory.Packages.props` — no project ever referenced them (the service validates JWTs locally via `Platform.Shared.Security`); no behavioural change.
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
 
 ## [0.2.1] - 2026-10-27
 
