@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A crash at startup exited with code 0:** the startup failure was logged and swallowed, so an orchestrator saw a clean exit and would not restart the service. The failure is now rethrown and the process exits with an error.
+- **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database or Redis makes the service unready (503). `/health` still checks nothing. A broker outage does not show here yet: the service only publishes, and MassTransit reports a bus without consumers as healthy while the events wait in the outbox.
 
 ### Dependencies
 
 - Removed the unused `OpenIddict.AspNetCore` / `OpenIddict.EntityFrameworkCore` **6.1.0** version pins from `Directory.Packages.props` — no project ever referenced them (the service validates JWTs locally via `Platform.Shared.Security`); no behavioural change.
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**; the integration tests use the new `Platform.Shared.Testing` (quiet test host).
 
 ## [0.2.1] - 2026-10-27
 
