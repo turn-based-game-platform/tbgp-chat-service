@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Platform.Shared.Caching;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
+using Platform.Shared.Testing;
 using TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
@@ -99,6 +100,7 @@ public sealed class ChatQueryTests
     [Test]
     public async Task GetConversations_ShouldReturnOnlyParticipantConversations()
     {
+        TestLog.Arrange("Alice in two conversations — one with Bob, one with Carol");
         using var scope = _provider.CreateScope();
         var conversationRepo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
@@ -114,11 +116,12 @@ public sealed class ChatQueryTests
         await conversationRepo.AddAsync(ac, CancellationToken.None);
         await db.SaveChangesAsync();
 
-        // Alice sees both conversations; Bob sees only one.
+        TestLog.Act("Alice and Bob each list their conversations");
         var aliceConversations = await mediator.Send(new GetConversationsQuery(alice));
-        aliceConversations.Should().HaveCount(2);
-
         var bobConversations = await mediator.Send(new GetConversationsQuery(bob));
+
+        TestLog.Assert("each sees only their own — Alice both, Bob only the shared one");
+        aliceConversations.Should().HaveCount(2);
         bobConversations.Should().ContainSingle();
         bobConversations[0].Id.Should().Be(ab.Id);
     }
@@ -126,6 +129,7 @@ public sealed class ChatQueryTests
     [Test]
     public async Task DeleteMessage_HidesFromPlayers_ButAdminStillSeesItFlagged()
     {
+        TestLog.Arrange("a conversation with two messages from Alice");
         using var scope = _provider.CreateScope();
         var conversationRepo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
@@ -139,19 +143,17 @@ public sealed class ChatQueryTests
 
         await mediator.Send(new SendMessageCommand(conversation.Id, alice, "keep me"));
         await mediator.Send(new SendMessageCommand(conversation.Id, alice, "delete me"));
-
-        // Locate the message to delete.
         var before = await mediator.Send(new GetMessagesQuery(conversation.Id, alice, 1, 10));
         var target = before!.Value.Items.Single(m => m.Body == "delete me");
 
+        TestLog.Act("the sender deletes one message");
         await mediator.Send(new DeleteMessageCommand(conversation.Id, target.Id, alice));
 
-        // Player view: the deleted message is hidden by the global query filter.
+        TestLog.Assert("players no longer see it; admin monitoring still does, flagged deleted");
         var playerView = await mediator.Send(new GetMessagesQuery(conversation.Id, bob, 1, 10));
         playerView!.Value.TotalCount.Should().Be(1);
         playerView.Value.Items.Should().OnlyContain(m => m.Body == "keep me");
 
-        // Admin monitoring: still sees it, flagged as deleted.
         var (adminItems, adminTotal) = await mediator.Send(new GetAdminConversationMessagesQuery(conversation.Id, 1, 10));
         adminTotal.Should().Be(2);
         adminItems.Should().Contain(m => m.Id == target.Id && m.IsDeleted);

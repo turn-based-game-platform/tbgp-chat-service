@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Platform.Shared.Infrastructure;
 using Platform.Shared.Kernel.Abstractions;
+using Platform.Shared.Testing;
 using TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 using TurnBasedGame.ChatService.Application.Commands.StartConversation;
 using TurnBasedGame.ChatService.Application.Queries.GetInvite;
@@ -175,6 +176,7 @@ public sealed class ConversationInviteTests
     [Test]
     public async Task GetMyInvites_ShouldReturnInvitesForPlayer()
     {
+        TestLog.Arrange("Alice invites Bob and Carol, one from each of two conversations");
         using var scope = _provider.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         var conversationRepo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
@@ -193,10 +195,12 @@ public sealed class ConversationInviteTests
         await mediator.Send(new CreateInviteCommand(ab.Id, alice, bob));
         await mediator.Send(new CreateInviteCommand(ac.Id, alice, carol));
 
+        TestLog.Act("Alice and Bob each list the invites they are party to");
         var aliceInvites = await mediator.Send(new GetMyInvitesQuery(alice));
-        aliceInvites.Should().HaveCount(2);
-
         var bobInvites = await mediator.Send(new GetMyInvitesQuery(bob));
+
+        TestLog.Assert("Alice is party to both; Bob only to his");
+        aliceInvites.Should().HaveCount(2);
         bobInvites.Should().ContainSingle();
         bobInvites[0].InviterId.Should().Be(alice);
     }
