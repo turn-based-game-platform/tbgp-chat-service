@@ -36,7 +36,7 @@ public sealed class RabbitMqDeliveryTests
     [OneTimeSetUp]
     public async Task OneTimeSetUp()
     {
-        _rabbitMq = new RabbitMqBuilder("rabbitmq:3-management")
+        _rabbitMq = new RabbitMqBuilder(TestImages.RabbitMq)
             .Build();
 
         await _rabbitMq.StartAsync();
@@ -51,7 +51,7 @@ public sealed class RabbitMqDeliveryTests
 
         builder.Services.AddChatInfrastructure(builder.Configuration);
         builder.Services.AddPlatformMassTransit<ChatDbContext>(
-            _rabbitMq.GetConnectionString(),
+            builder.Configuration,
             cfg => cfg.AddConsumer<TestMessageConsumer>());
         builder.Services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));

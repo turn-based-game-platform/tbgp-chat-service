@@ -38,8 +38,8 @@ public static class ChatEndpoints
         app.MapPost("/invites/{id:guid}/decline", DeclineInvite).RequireAuthorization();
         app.MapPost("/invites/{id:guid}/cancel", CancelInvite).RequireAuthorization();
 
-        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization("platform.admin");
-        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization("platform.admin");
+        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization(PlatformPolicies.Admin);
+        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization(PlatformPolicies.Admin);
 
         return app;
     }

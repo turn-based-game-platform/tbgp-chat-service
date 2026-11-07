@@ -45,7 +45,7 @@ public sealed class ChatQueryTests
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddChatInfrastructure(configuration);
-        services.AddPlatformRedis(configuration);
+        services.AddPlatformRedisCache(configuration);
         services.AddScoped<ICurrentUserProvider, TestCurrentUserProvider>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
         services.AddPlatformBehaviors();

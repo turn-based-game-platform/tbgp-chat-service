@@ -25,14 +25,12 @@ try
     builder.Services.AddChatInfrastructure(builder.Configuration);
     builder.Services.AddChatMessaging(builder.Configuration);
 
-    // Shared Redis for caching immutable conversation participants (read-authz). No
-    // eviction needed (participants never change), so no cache-invalidation behavior.
-    builder.Services.AddPlatformRedis(builder.Configuration);
+    // Redis caches the immutable conversation participants (read-authz), best effort: with Redis down a read goes to
+    // the database. No eviction needed (participants never change), so no cache-invalidation behavior.
+    builder.Services.AddPlatformRedisCache(builder.Configuration);
 
-    builder.Services.AddPlatformSecurity(
-        builder.Configuration["Auth:Authority"] ?? "http://localhost:5100",
-        builder.Configuration["Auth:Audience"] ?? "turn-based-game-platform",
-        builder.Configuration.GetValue<bool>("Auth:RequireHttpsMetadata"));
+    // The `Auth` section (the identity provider, the audience) is required and checked at start.
+    builder.Services.AddPlatformSecurity(builder.Configuration);
 
     builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SendMessageCommand).Assembly));
     builder.Services.AddValidatorsFromAssembly(typeof(SendMessageCommand).Assembly);
