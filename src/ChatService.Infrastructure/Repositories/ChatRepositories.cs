@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Infrastructure.Persistence;
 using TurnBasedGame.ChatService.Domain.Entities;
 using TurnBasedGame.ChatService.Domain.Repositories;
 using TurnBasedGame.ChatService.Infrastructure.Data;
@@ -18,9 +19,18 @@ public sealed class ConversationRepository(ChatDbContext context) : IConversatio
             .ToListAsync(ct);
 
     public async Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
-        => await context.Conversations.FirstOrDefaultAsync(
-            c => (c.ParticipantAId == playerAId && c.ParticipantBId == playerBId)
-              || (c.ParticipantAId == playerBId && c.ParticipantBId == playerAId), ct);
+    {
+        // One equality on the pair's unique index: the pair is stored in one order.
+        var (first, second) = Conversation.OrderPair(playerAId, playerBId);
+        return await context.Conversations.FirstOrDefaultAsync(
+            c => c.ParticipantAId == first && c.ParticipantBId == second, ct);
+    }
+
+    public Task LockPairAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
+    {
+        var (first, second) = Conversation.OrderPair(playerAId, playerBId);
+        return context.Database.LockForTransactionAsync($"chat:pair:{first}:{second}", ct);
+    }
 
     public async Task<Conversation?> GetWithMessageAsync(Guid conversationId, Guid messageId, CancellationToken ct = default)
         => await context.Conversations
@@ -71,10 +81,8 @@ public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
         => await context.Invites.FirstOrDefaultAsync(
             i => i.ConversationId == conversationId && i.Status == InviteStatus.Pending, ct);
 
-    public async Task<List<Invite>> GetExpiredPendingAsync(CancellationToken ct = default)
-        => await context.Invites
-            .Where(i => i.Status == InviteStatus.Pending && i.ExpiresAtUtc < DateTime.UtcNow)
-            .ToListAsync(ct);
+    public Task LockInvitesAsync(Guid conversationId, CancellationToken ct = default)
+        => context.Database.LockForTransactionAsync($"chat:invites:{conversationId}", ct);
 
     public async Task<List<Invite>> GetByPlayerIdAsync(Guid playerId, CancellationToken ct = default)
         => await context.Invites

@@ -6,6 +6,9 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Configurations;
 
 public sealed class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
 {
+    /// <summary>The unique index of a conversation's pair.</summary>
+    public const string PairIndex = "ix_conversations_pair";
+
     public void Configure(EntityTypeBuilder<Conversation> builder)
     {
         builder.ToTable("conversations");
@@ -13,7 +16,10 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ParticipantAId).IsRequired();
         builder.Property(x => x.ParticipantBId).IsRequired();
-        builder.HasIndex(x => x.ParticipantAId);
+
+        // One conversation per pair: the pair is stored in one order (Conversation.OrderPair), so the lookup by pair is
+        // one equality on this index, which also serves the lookup by the first seat. The second seat has its own.
+        builder.HasIndex(x => new { x.ParticipantAId, x.ParticipantBId }, PairIndex).HasDatabaseName(PairIndex).IsUnique();
         builder.HasIndex(x => x.ParticipantBId);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.CreatedBy).HasMaxLength(100);
@@ -48,6 +54,9 @@ public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 
 public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
 {
+    /// <summary>The partial unique index holding one pending invite per conversation.</summary>
+    public const string OnePendingIndex = "ix_invites_one_pending";
+
     public void Configure(EntityTypeBuilder<Invite> builder)
     {
         builder.ToTable("invites");
@@ -64,8 +73,10 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedBy).HasMaxLength(100);
-        builder.HasIndex(x => x.ConversationId);
-        builder.HasIndex(x => x.Status);
+        // One pending invite per conversation, held by the database on every path; it is also the lookup of the pending
+        // one. (The filter is SQL: the column's name is the snake_case one, the status stored by its name.)
+        builder.HasIndex(x => x.ConversationId, OnePendingIndex).HasDatabaseName(OnePendingIndex).IsUnique()
+            .HasFilter($"status = '{nameof(InviteStatus.Pending)}'");
         builder.Ignore(x => x.History);
         builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
     }

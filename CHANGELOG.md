@@ -24,12 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A crash at startup exited with code 0:** the startup failure was logged and swallowed, so an orchestrator saw a clean exit and would not restart the service. The failure is now rethrown and the process exits with an error.
 - **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database makes the service unready (503). `/health` still checks nothing.
+- **Two conversations for one pair, two pending invites in one conversation.** "Find or create" checked and then inserted, so two requests at once (both players opening their chat, a double submit) both found nothing and both inserted — the pair's history split between two conversations, and a conversation got two pending invites. A conversation now stores its pair in one order under a unique index, and a conversation holds at most one pending invite (a partial unique index); `StartConversation` and `CreateInvite` take a transaction lock on the pair or the conversation first, so the second request waits for the first and gets its conversation — or a 409 `Invite.AlreadyPending` — instead of a duplicate or a 500. `InitialCreate` was regenerated (reset the local database once).
+- **An expired invite blocked the conversation's next one for good.** Expiry is lazy (only `accept` checks it), so an invite whose time was up stayed pending, and every new invite in that conversation was refused as `Invite.AlreadyPending` until the inviter cancelled it. A new invite now closes an expired pending one (it becomes `Expired`, and its expiry event goes out) and takes its place in the same transaction. A read still shows such an invite as pending until then: its `expiresAt` is the truth.
+- **A message's preview could end in half a character.** The preview in the message events was cut at 120 UTF-16 units, so an emoji at the cut (a surrogate pair) left half a character — shown as "�" — and an emoji with a skin tone could lose its tone. The preview is now cut between graphemes.
 - **A database or Redis that was temporarily unreachable answered 500** (`General.Internal`); it now answers `503 General.ServiceUnavailable` with `Retry-After` (`Platform.Shared.*` **1.14.0**). A request the client aborted is no longer logged as an error, and a unique-index violation answers 409 `General.Conflict`, not 500.
+
+### Removed
+
+- The repository method that read expired pending invites (`GetExpiredPendingAsync`): nothing called it — there is no background expiry.
 
 ### Dependencies
 
 - Removed the unused `OpenIddict.AspNetCore` / `OpenIddict.EntityFrameworkCore` **6.1.0** version pins from `Directory.Packages.props` — no project ever referenced them (the service validates JWTs locally via `Platform.Shared.Security`); no behavioural change.
-- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.18.0** (with `Platform.Shared.Validation`); the integration tests use the new `Platform.Shared.Testing` (quiet test host), the platform's images (PostgreSQL 18.3 created as the platform's, Redis 8.6, RabbitMQ 4.3) and an unreachable broker instead of the local one.
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.18.0** (with `Platform.Shared.Validation`), then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind); the integration tests use the new `Platform.Shared.Testing` (quiet test host), the platform's images (PostgreSQL 18.3 created as the platform's, Redis 8.6, RabbitMQ 4.3) and an unreachable broker instead of the local one.
 - CI: the PR pipeline runs on `ubuntu-24.04` (pinned deliberately) with `actions/checkout@v7` and `actions/setup-dotnet@v6` (Node 24).
 
 ## [0.2.1] - 2026-10-27

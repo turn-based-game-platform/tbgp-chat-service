@@ -34,10 +34,21 @@ public sealed class CreateInviteCommandHandler(
             return DomainErrors.Conversation.NotParticipant(cmd.ConversationId, cmd.InviteeId);
         }
 
+        // One pending invite per conversation. Two invites at once would both find none: the lock makes the second
+        // wait for the first and find it; the partial unique index stays the guarantee.
+        await inviteRepo.LockInvitesAsync(cmd.ConversationId, ct);
+
         var pendingInvite = await inviteRepo.GetPendingByConversationAsync(cmd.ConversationId, ct);
         if (pendingInvite is not null)
         {
-            return DomainErrors.Invite.AlreadyPending(cmd.ConversationId);
+            if (!pendingInvite.HasExpired)
+            {
+                return DomainErrors.Invite.AlreadyPending(cmd.ConversationId);
+            }
+
+            // Expiry is lazy, so an expired invite is still pending until something touches it: closed here (its
+            // expiry goes out as an event), it gives way to the new one in the same transaction.
+            pendingInvite.Expire();
         }
 
         var invite = Invite.Create(cmd.ConversationId, cmd.InviterId, cmd.InviteeId);

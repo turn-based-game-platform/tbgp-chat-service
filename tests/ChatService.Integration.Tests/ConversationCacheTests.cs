@@ -59,6 +59,8 @@ public sealed class ConversationCacheTests
         public Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
             => Task.FromResult<Conversation?>(conversation);
 
+        public Task LockPairAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task<Conversation?> GetWithMessageAsync(Guid conversationId, Guid messageId, CancellationToken ct = default)
             => Task.FromResult(conversation.Id == conversationId ? conversation : null);
 

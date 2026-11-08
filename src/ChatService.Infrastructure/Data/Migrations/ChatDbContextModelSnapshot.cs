@@ -281,11 +281,12 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_conversations");
 
-                    b.HasIndex("ParticipantAId")
-                        .HasDatabaseName("ix_conversations_participant_a_id");
-
                     b.HasIndex("ParticipantBId")
                         .HasDatabaseName("ix_conversations_participant_b_id");
+
+                    b.HasIndex(new[] { "ParticipantAId", "ParticipantBId" }, "ix_conversations_pair")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conversations_pair");
 
                     b.ToTable("conversations", (string)null);
                 });
@@ -356,11 +357,10 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_invites");
 
-                    b.HasIndex("ConversationId")
-                        .HasDatabaseName("ix_invites_conversation_id");
-
-                    b.HasIndex("Status")
-                        .HasDatabaseName("ix_invites_status");
+                    b.HasIndex(new[] { "ConversationId" }, "ix_invites_one_pending")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invites_one_pending")
+                        .HasFilter("status = 'Pending'");
 
                     b.ToTable("invites", (string)null);
                 });

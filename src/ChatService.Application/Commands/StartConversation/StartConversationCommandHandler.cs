@@ -16,6 +16,10 @@ public sealed class StartConversationCommandHandler(IConversationRepository conv
             return DomainErrors.Conversation.SelfConversation();
         }
 
+        // Find or create: two starts for one pair at once would both find nothing and both insert. The lock makes the
+        // second wait for the first and find its conversation; the pair's unique index stays the guarantee.
+        await conversationRepo.LockPairAsync(cmd.InitiatorId, cmd.OtherPlayerId, ct);
+
         var existing = await conversationRepo.GetByParticipantsAsync(cmd.InitiatorId, cmd.OtherPlayerId, ct);
         if (existing is not null)
         {

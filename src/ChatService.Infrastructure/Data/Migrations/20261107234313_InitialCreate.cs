@@ -174,9 +174,10 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateIndex(
-            name: "ix_conversations_participant_a_id",
+            name: "ix_conversations_pair",
             table: "conversations",
-            column: "participant_a_id");
+            columns: new[] { "participant_a_id", "participant_b_id" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "ix_conversations_participant_b_id",
@@ -194,14 +195,11 @@ public partial class InitialCreate : Migration
             column: "invite_id");
 
         migrationBuilder.CreateIndex(
-            name: "ix_invites_conversation_id",
+            name: "ix_invites_one_pending",
             table: "invites",
-            column: "conversation_id");
-
-        migrationBuilder.CreateIndex(
-            name: "ix_invites_status",
-            table: "invites",
-            column: "status");
+            column: "conversation_id",
+            unique: true,
+            filter: "status = 'Pending'");
 
         migrationBuilder.CreateIndex(
             name: "ix_messages_conversation_id",
