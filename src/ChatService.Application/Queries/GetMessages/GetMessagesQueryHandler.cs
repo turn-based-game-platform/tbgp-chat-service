@@ -1,5 +1,6 @@
 using MediatR;
 using Platform.Shared.Caching;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Application.Caching;
 using TurnBasedGame.ChatService.Application.Dto;
 using TurnBasedGame.ChatService.Domain.Repositories;
@@ -10,9 +11,9 @@ public sealed class GetMessagesQueryHandler(
     IMessageRepository messageRepo,
     IConversationRepository conversationRepo,
     IPlatformCache cache)
-    : IRequestHandler<GetMessagesQuery, (List<MessageDto> Items, int TotalCount)?>
+    : IRequestHandler<GetMessagesQuery, CursorPage<MessageDto>?>
 {
-    public async Task<(List<MessageDto> Items, int TotalCount)?> Handle(GetMessagesQuery query, CancellationToken ct)
+    public async Task<CursorPage<MessageDto>?> Handle(GetMessagesQuery query, CancellationToken ct)
     {
         // Conversation participants are immutable, so cache them for the authorization
         // check (spec §2.2) instead of loading the aggregate on every message-page read.
@@ -37,9 +38,7 @@ public sealed class GetMessagesQueryHandler(
             return null;
         }
 
-        var messages = await messageRepo.GetByConversationIdAsync(query.ConversationId, query.Page, query.PageSize, ct);
-        var totalCount = await messageRepo.CountByConversationIdAsync(query.ConversationId, ct);
-        var dtos = messages.Select(MessageDto.FromEntity).ToList();
-        return (dtos, totalCount);
+        var page = await messageRepo.GetPageAsync(query.ConversationId, query.Page, ct);
+        return page.Map(MessageDto.FromEntity);
     }
 }

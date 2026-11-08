@@ -13,6 +13,11 @@ public interface IInviteRepository
     /// </summary>
     Task LockInvitesAsync(Guid conversationId, CancellationToken ct = default);
 
-    Task<List<Invite>> GetByPlayerIdAsync(Guid playerId, CancellationToken ct = default);
+    /// <summary>
+    /// A player's active invites, sent and received: pending and not yet expired (expiry is lazy, so an invite past its
+    /// time may still be pending), newest first, at most <paramref name="limit"/>.
+    /// </summary>
+    Task<List<Invite>> GetActiveByPlayerIdAsync(Guid playerId, int limit, CancellationToken ct = default);
+
     Task AddAsync(Invite invite, CancellationToken ct = default);
 }

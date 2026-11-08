@@ -22,7 +22,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var conversationId = await SeedConversationAsync(alice, Guid.CreateVersion7());
 
         using var client = AsPlayer(alice);
-        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -33,7 +33,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
-        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -44,7 +44,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = Anonymous();
-        var response = await client.GetAsync($"/conversations/{conversationId}/messages?page=1&pageSize=10");
+        var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -183,7 +183,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = AsAdmin(Guid.CreateVersion7());
-        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?page=1&pageSize=10");
+        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -194,7 +194,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = AsPlayer(Guid.CreateVersion7());
-        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?page=1&pageSize=10");
+        var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }

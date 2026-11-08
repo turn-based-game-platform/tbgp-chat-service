@@ -202,14 +202,21 @@ public partial class InitialCreate : Migration
             filter: "status = 'Pending'");
 
         migrationBuilder.CreateIndex(
-            name: "ix_messages_conversation_id",
-            table: "messages",
-            column: "conversation_id");
+            name: "ix_invites_pending_invitee",
+            table: "invites",
+            column: "invitee_id",
+            filter: "status = 'Pending'");
 
         migrationBuilder.CreateIndex(
-            name: "ix_messages_sent_at_utc",
+            name: "ix_invites_pending_inviter",
+            table: "invites",
+            column: "inviter_id",
+            filter: "status = 'Pending'");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_messages_feed",
             table: "messages",
-            column: "sent_at_utc");
+            columns: new[] { "conversation_id", "id" });
 
         migrationBuilder.CreateIndex(
             name: "ix_outbox_message_enqueue_time",

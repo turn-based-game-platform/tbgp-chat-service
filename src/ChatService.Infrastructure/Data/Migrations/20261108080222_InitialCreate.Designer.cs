@@ -12,7 +12,7 @@ using TurnBasedGame.ChatService.Infrastructure.Data;
 namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ChatDbContext))]
-    [Migration("20261107234313_InitialCreate")]
+    [Migration("20261108080222_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -365,6 +365,14 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_invites_one_pending")
                         .HasFilter("status = 'Pending'");
 
+                    b.HasIndex(new[] { "InviteeId" }, "ix_invites_pending_invitee")
+                        .HasDatabaseName("ix_invites_pending_invitee")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex(new[] { "InviterId" }, "ix_invites_pending_inviter")
+                        .HasDatabaseName("ix_invites_pending_inviter")
+                        .HasFilter("status = 'Pending'");
+
                     b.ToTable("invites", (string)null);
                 });
 
@@ -441,11 +449,8 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
-                    b.HasIndex("ConversationId")
-                        .HasDatabaseName("ix_messages_conversation_id");
-
-                    b.HasIndex("SentAtUtc")
-                        .HasDatabaseName("ix_messages_sent_at_utc");
+                    b.HasIndex(new[] { "ConversationId", "Id" }, "ix_messages_feed")
+                        .HasDatabaseName("ix_messages_feed");
 
                     b.ToTable("messages", (string)null);
                 });

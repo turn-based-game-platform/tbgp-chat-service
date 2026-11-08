@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The service does not start without its settings** (`Platform.Shared.*` **1.17.0**): the `Auth` section (the identity provider's absolute address, the audience) and `RabbitMQ:Host` are required — a missing or invalid value stops the start with the key's name, instead of a silent fallback to `localhost` that would reject every token in production.
 - **The service starts only on the platform's database** (`Platform.Shared.*` **1.18.0**): UTF-8, collated by PostgreSQL's built-in `C.UTF-8` provider (PostgreSQL 17+) — otherwise it stops before its migrations, naming what differs. **Reset the local database's volume** (a cluster created with the image's default is collated by libc).
 - **Log levels come only from `Logging:LogLevel`** (`Platform.Shared.*` **1.16.0**): Serilog writes, it no longer filters (`Serilog:MinimumLevel` is gone); a command's end is logged at Information, a query's at Debug, a request slower than `SlowRequests:Threshold` (500 ms) as a Warning.
+- **A conversation's messages are a feed read by cursor** — `GET /conversations/{id}/messages` and the admin's `GET /admin/conversations/{id}/messages` take `limit` (1 to 100, 50 by default), `before` or `after` (a cursor) and `sort` (`-id`, newest first — the default — or `id`), and answer `{ items, nextCursor, hasMore, previousCursor }` instead of `page`/`pageSize` and a total — **breaking** for a client of either. A chat scrolls back with `before` its `nextCursor` and, after a reconnect, reads what arrived with `after` its `previousCursor`; messages sent meanwhile never shift a page. One index (`conversation_id`, `id`) serves both reads (`InitialCreate` was regenerated — reset the local database once).
+- **"My invites" lists only the active ones** (`GET /invites/mine`): pending and before their deadline, sent and received, the newest first, at most 100 — it listed every invite the player ever had, without a bound. Partial indexes holding only the pending invites serve it. **Breaking** for a client that read resolved invites there (each is still at `GET /invites/{id}`).
 
 ### Fixed
 
@@ -28,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An expired invite blocked the conversation's next one for good.** Expiry is lazy (only `accept` checks it), so an invite whose time was up stayed pending, and every new invite in that conversation was refused as `Invite.AlreadyPending` until the inviter cancelled it. A new invite now closes an expired pending one (it becomes `Expired`, and its expiry event goes out) and takes its place in the same transaction. A read still shows such an invite as pending until then: its `expiresAt` is the truth.
 - **A message's preview could end in half a character.** The preview in the message events was cut at 120 UTF-16 units, so an emoji at the cut (a surrogate pair) left half a character — shown as "�" — and an emoji with a skin tone could lose its tone. The preview is now cut between graphemes.
 - **A database or Redis that was temporarily unreachable answered 500** (`General.Internal`); it now answers `503 General.ServiceUnavailable` with `Retry-After` (`Platform.Shared.*` **1.14.0**). A request the client aborted is no longer logged as an error, and a unique-index violation answers 409 `General.Conflict`, not 500.
+- **A message page of `page=0` or of a negative size answered 500** (a negative offset reached the database), and a page's size had no bound. The feed's `limit`, `before`/`after` and `sort` are checked — a bad one is a 400 under its own field.
 
 ### Removed
 
@@ -37,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed the unused `OpenIddict.AspNetCore` / `OpenIddict.EntityFrameworkCore` **6.1.0** version pins from `Directory.Packages.props` — no project ever referenced them (the service validates JWTs locally via `Platform.Shared.Security`); no behavioural change.
 - Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.18.0** (with `Platform.Shared.Validation`), then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind); the integration tests use the new `Platform.Shared.Testing` (quiet test host), the platform's images (PostgreSQL 18.3 created as the platform's, Redis 8.6, RabbitMQ 4.3) and an unreachable broker instead of the local one.
+- The application layer references `Platform.Shared.Validation` (the list rules) instead of `Platform.Shared.Web`, which it never used, and the unused `Platform.Shared.Storage` is gone.
 - CI: the PR pipeline runs on `ubuntu-24.04` (pinned deliberately) with `actions/checkout@v7` and `actions/setup-dotnet@v6` (Node 24).
 
 ## [0.2.1] - 2026-10-27

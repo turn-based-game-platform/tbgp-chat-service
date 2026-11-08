@@ -54,16 +54,16 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 |---|---|---|
 | `GET` | `/conversations` | Player |
 | `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
-| `GET` | `/conversations/{id}/messages` | Player |
+| `GET` | `/conversations/{id}/messages?limit=&before=&after=&sort=` | Player (participant; a cursor feed, newest first) |
 | `POST` | `/conversations/{id}/messages` | Player |
 | `DELETE` | `/conversations/{id}/messages/{messageId}` | Player (sender only — soft-delete) |
 | `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
-| `GET` | `/invites/mine` | Player |
+| `GET` | `/invites/mine` | Player (active only — pending, before the deadline; newest first, at most 100) |
 | `GET` | `/invites/{id}` | Player |
 | `POST` | `/invites/{id}/accept` | Player |
 | `POST` | `/invites/{id}/decline` | Player |
 | `POST` | `/invites/{id}/cancel` | Player |
-| `GET` | `/admin/conversations/{id}/messages` | Admin (`platform.admin` scope; includes soft-deleted, flagged `isDeleted`) |
+| `GET` | `/admin/conversations/{id}/messages?limit=&before=&after=&sort=` | Admin (`platform.admin` scope; the same feed, soft-deleted included, flagged `isDeleted`) |
 | `POST` | `/admin/conversations/{id}/broadcast` | Admin |
 | `GET` | `/health` | Public |
 | `GET` | `/ready` | Public |
