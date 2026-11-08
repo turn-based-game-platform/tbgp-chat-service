@@ -85,7 +85,7 @@ public sealed class ChatListTests : ChatWebAppTestBase
             (await mediator.Send(new AcceptInviteCommand(accepted, alice))).IsSuccess.Should().BeTrue();
         }
 
-        await ExpireAsync(expired);
+        await ExpireInviteAsync(expired);
 
         TestLog.Act("Alice lists her invites");
         using var client = AsPlayer(alice);
@@ -168,16 +168,6 @@ public sealed class ChatListTests : ChatWebAppTestBase
 
     private async Task<Guid> InviteAsync(Guid inviter, Guid invitee)
         => await SeedInviteAsync(await SeedConversationAsync(inviter, invitee), inviter, invitee);
-
-    /// <summary>Moves an invite's deadline into the past — the state a pending invite is in once its time is up.</summary>
-    private async Task ExpireAsync(Guid inviteId)
-    {
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-        var invite = await db.Invites.SingleAsync(i => i.Id == inviteId);
-        db.Entry(invite).Property(i => i.ExpiresAtUtc).CurrentValue = DateTime.UtcNow.AddMinutes(-1);
-        await db.SaveChangesAsync();
-    }
 
     private static async Task<CursorPage<T>> PageAsync<T>(HttpClient client, string url)
     {

@@ -93,7 +93,7 @@ public sealed class FindOrCreateRaceTests : ChatWebAppTestBase
         var bob = Guid.CreateVersion7();
         var conversationId = await SeedConversationAsync(alice, bob);
         var expiredId = await SeedInviteAsync(conversationId, alice, bob);
-        await ExpireAsync(expiredId);
+        await ExpireInviteAsync(expiredId);
 
         TestLog.Act("invite again");
         using var asBob = AsPlayer(bob);
@@ -115,15 +115,5 @@ public sealed class FindOrCreateRaceTests : ChatWebAppTestBase
     {
         using var scope = Factory.Services.CreateScope();
         return await count(scope.ServiceProvider.GetRequiredService<ChatDbContext>());
-    }
-
-    /// <summary>Moves an invite's deadline into the past — the state a pending invite is in once its time is up.</summary>
-    private async Task ExpireAsync(Guid inviteId)
-    {
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-        var invite = await db.Invites.SingleAsync(i => i.Id == inviteId);
-        db.Entry(invite).Property(i => i.ExpiresAtUtc).CurrentValue = DateTime.UtcNow.AddMinutes(-1);
-        await db.SaveChangesAsync();
     }
 }

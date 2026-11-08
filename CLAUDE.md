@@ -41,6 +41,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`
 - **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher/StateHistory) fire inside that single call.
 - **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
+- **Explicit logs:** source-generated methods (`[LoggerMessage]`) in `Application/Logging/ChatLog.cs` — an invite created, accepted, declined, cancelled or expired, an admin's broadcast. A line names the invite or the conversation by id; who acted is the request's `UserId`, added to every line by the platform's enricher (so a target parameter is never named `UserId`). No line carries content: a message's text and a broadcast's body never reach the logs.
 
 ## Naming Conventions
 - Solution: `ChatService.sln`

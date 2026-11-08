@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -54,8 +55,15 @@ public abstract class ChatWebAppTestBase
                     options.DefaultChallengeScheme = ChatTestAuthHandler.SchemeName;
                     options.DefaultForbidScheme = ChatTestAuthHandler.SchemeName;
                 });
+
+                ConfigureTestServices(services);
             });
         });
+    }
+
+    /// <summary>Adds or replaces services of the real app for one fixture. Runs after the harness's own.</summary>
+    protected virtual void ConfigureTestServices(IServiceCollection services)
+    {
     }
 
     [OneTimeTearDown]
@@ -113,6 +121,16 @@ public abstract class ChatWebAppTestBase
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         var result = await mediator.Send(new CreateInviteCommand(conversationId, inviterId, inviteeId));
         return result.Value;
+    }
+
+    /// <summary>Moves an invite's deadline into the past — the state a pending invite is in once its time is up.</summary>
+    protected async Task ExpireInviteAsync(Guid inviteId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        var invite = await db.Invites.SingleAsync(i => i.Id == inviteId);
+        db.Entry(invite).Property(i => i.ExpiresAtUtc).CurrentValue = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
     }
 }
 

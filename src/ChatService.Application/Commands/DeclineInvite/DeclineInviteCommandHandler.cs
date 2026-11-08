@@ -1,11 +1,13 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Application.Logging;
 using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
 
-public sealed class DeclineInviteCommandHandler(IInviteRepository inviteRepo)
+public sealed class DeclineInviteCommandHandler(IInviteRepository inviteRepo, ILogger<DeclineInviteCommandHandler> logger)
     : IRequestHandler<DeclineInviteCommand, Result>
 {
     public async Task<Result> Handle(DeclineInviteCommand cmd, CancellationToken ct)
@@ -16,6 +18,12 @@ public sealed class DeclineInviteCommandHandler(IInviteRepository inviteRepo)
             return DomainErrors.Invite.NotFound(cmd.InviteId);
         }
 
-        return invite.Decline(cmd.PlayerId);
+        var result = invite.Decline(cmd.PlayerId);
+        if (result.IsSuccess)
+        {
+            ChatLog.InviteDeclined(logger, invite.Id, invite.ConversationId);
+        }
+
+        return result;
     }
 }

@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Application.Logging;
 using TurnBasedGame.ChatService.Domain.Entities;
 using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Repositories;
@@ -8,7 +10,8 @@ namespace TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 
 public sealed class CreateInviteCommandHandler(
     IConversationRepository conversationRepo,
-    IInviteRepository inviteRepo)
+    IInviteRepository inviteRepo,
+    ILogger<CreateInviteCommandHandler> logger)
     : IRequestHandler<CreateInviteCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(CreateInviteCommand cmd, CancellationToken ct)
@@ -49,10 +52,12 @@ public sealed class CreateInviteCommandHandler(
             // Expiry is lazy, so an expired invite is still pending until something touches it: closed here (its
             // expiry goes out as an event), it gives way to the new one in the same transaction.
             pendingInvite.Expire();
+            ChatLog.InviteExpired(logger, pendingInvite.Id, pendingInvite.ConversationId);
         }
 
         var invite = Invite.Create(cmd.ConversationId, cmd.InviterId, cmd.InviteeId);
         await inviteRepo.AddAsync(invite, ct);
+        ChatLog.InviteCreated(logger, invite.Id, invite.ConversationId, invite.InviteeId);
         return Result<Guid>.Success(invite.Id);
     }
 }
