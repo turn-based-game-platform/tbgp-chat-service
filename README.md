@@ -5,12 +5,12 @@ P2P 1:1 messaging microservice for the Turn-Based Game Platform. Manages convers
 ## Stack
 
 - **Runtime:** .NET 10, C# 14
-- **Database:** PostgreSQL 16+ (EF Core 10.0, Npgsql), xmin concurrency
+- **Database:** PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation (EF Core 10.0, Npgsql), xmin concurrency
 - **Messaging:** MassTransit 8.3, RabbitMQ (Outbox pattern via EF Core interceptor)
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `TestPostgres` / `TestImages`)
 
 ## Architecture
 
@@ -29,29 +29,31 @@ Clean Architecture / DDD / CQRS — four layers:
 |---|---|---|
 | `GET` | `/conversations` | Player |
 | `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
-| `GET` | `/conversations/{id}/messages` | Player |
+| `GET` | `/conversations/{id}/messages?limit=&before=&after=&sort=` | Player (a cursor feed, newest first) |
 | `POST` | `/conversations/{id}/messages` | Player |
 | `DELETE` | `/conversations/{id}/messages/{messageId}` | Player (sender only — soft-delete) |
 | `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
-| `GET` | `/invites/mine` | Player |
+| `GET` | `/invites/mine` | Player (active only, the newest first, at most 100) |
 | `GET` | `/invites/{id}` | Player |
 | `POST` | `/invites/{id}/accept` | Player |
 | `POST` | `/invites/{id}/decline` | Player |
 | `POST` | `/invites/{id}/cancel` | Player |
-| `GET` | `/admin/conversations/{id}/messages` | Admin (`platform.admin` scope; includes soft-deleted, flagged `isDeleted`) |
+| `GET` | `/admin/conversations/{id}/messages?limit=&before=&after=&sort=` | Admin (`platform.admin` scope; the same feed, soft-deleted included, flagged `isDeleted`) |
 | `POST` | `/admin/conversations/{id}/broadcast` | Admin |
 | `GET` | `/health` | Public (liveness, no dependencies) |
-| `GET` | `/ready` | Public (readiness, checks PostgreSQL) |
+| `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
+| `GET` | `/version` | Public (build metadata) |
 
 ## Key Design Decisions
 
-- **Invite state machine:** `Invite` entity with states `Pending → Accepted / Declined / Cancelled / Expired`. State transitions enforced through explicit aggregate root methods; expiry is checked lazily on accept (5-minute TTL, no background worker).
+- **Invite state machine:** `Invite` entity with states `Pending → Accepted / Declined / Cancelled / Expired`. State transitions enforced through explicit aggregate root methods; expiry is lazy (5-minute TTL, no background worker): `accept` refuses an expired invite, and a new invite closes an expired pending one.
+- **Find or create:** one conversation per pair and one pending invite per conversation, held by unique indexes; a transaction lock makes the second of two requests wait for the first.
 - **Message soft-delete:** a sender can delete their own message (`DELETE …/messages/{messageId}`) via `Conversation.DeleteMessage`; it is soft-deleted (`ISoftDeletable`), hidden from players by a global query filter, and still visible to admin monitoring (flagged `isDeleted`).
 - **RabbitMQ/Outbox:** domain events are captured by an EF Core `SaveChangesInterceptor`, serialized into an Outbox table, and published to RabbitMQ via MassTransit — ensuring at-least-once delivery.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
-- **xmin concurrency** on all tables via `.UseXminAsConcurrencyToken()`.
+- **xmin concurrency** as the concurrency token of every aggregate.
 - **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
-- **P2P 1:1 only** today — group chats (with the game lobby replacing the invite) are the next phase.
+- **P2P 1:1 only** today — group chats come in release 0.6.0, the game lobby replacing the invite in 0.7.0.
 
 ## Build & Test
 
