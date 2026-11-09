@@ -9,7 +9,7 @@ public sealed class GetMyInvitesQueryHandler(IInviteRepository inviteRepo)
 {
     public async Task<List<InviteDto>> Handle(GetMyInvitesQuery query, CancellationToken ct)
     {
-        var invites = await inviteRepo.GetByPlayerIdAsync(query.PlayerId, ct);
+        var invites = await inviteRepo.GetActiveByPlayerIdAsync(query.PlayerId, ChatLists.MyInvitesLimit, ct);
         return invites.Select(InviteDto.FromEntity).ToList();
     }
 }

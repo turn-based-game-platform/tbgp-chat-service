@@ -1,3 +1,4 @@
+using System.Globalization;
 using Platform.Shared.Kernel.Abstractions;
 using Platform.Shared.Kernel.Domain;
 using Platform.Shared.Kernel.Primitives;
@@ -31,10 +32,19 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
         CreatedAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// A conversation of two. Its seats are symmetric, so the pair is stored in one order (<see cref="OrderPair"/>):
+    /// the unique index on it then holds one conversation per pair, whichever player started it.
+    /// </summary>
     public static Conversation Create(Guid participantAId, Guid participantBId)
     {
-        return new Conversation(GuidV7.NewGuid(), participantAId, participantBId);
+        var (first, second) = OrderPair(participantAId, participantBId);
+        return new Conversation(GuidV7.NewGuid(), first, second);
     }
+
+    /// <summary>The pair in the order a conversation stores it — the smaller id first; the lookup by pair uses it too.</summary>
+    public static (Guid First, Guid Second) OrderPair(Guid playerAId, Guid playerBId) =>
+        playerAId.CompareTo(playerBId) <= 0 ? (playerAId, playerBId) : (playerBId, playerAId);
 
     public bool HasParticipant(Guid playerId)
     {
@@ -112,8 +122,30 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
         return message;
     }
 
+    /// <summary>
+    /// The start of a message for an event's preview: at most <paramref name="maxLength"/> UTF-16 units, cut between
+    /// two graphemes — a cut inside a surrogate pair leaves half a character (a reader shows "�"), and a cut inside a
+    /// grapheme splits what the reader sees as one sign (an emoji from its skin tone).
+    /// </summary>
     private static string Truncate(string body, int maxLength = 120)
     {
-        return body.Length <= maxLength ? body : body[..maxLength];
+        if (body.Length <= maxLength)
+        {
+            return body;
+        }
+
+        var end = 0;
+        while (end < body.Length)
+        {
+            var next = StringInfo.GetNextTextElementLength(body, end);
+            if (end + next > maxLength)
+            {
+                break;
+            }
+
+            end += next;
+        }
+
+        return body[..end];
     }
 }

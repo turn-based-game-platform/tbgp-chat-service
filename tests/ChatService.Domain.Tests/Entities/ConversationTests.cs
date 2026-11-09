@@ -10,16 +10,19 @@ namespace TurnBasedGame.ChatService.Domain.Tests.Entities;
 public sealed class ConversationTests
 {
     [Test]
-    public void Create_ShouldSetParticipants()
+    public void Create_ShouldStoreThePairInOneOrder_WhoeverStartsIt()
     {
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var byAlice = Conversation.Create(alice, bob);
+        var byBob = Conversation.Create(bob, alice);
 
-        conversation.ParticipantAId.Should().Be(alice);
-        conversation.ParticipantBId.Should().Be(bob);
-        conversation.Messages.Should().BeEmpty();
+        (byAlice.ParticipantAId, byAlice.ParticipantBId).Should().Be((byBob.ParticipantAId, byBob.ParticipantBId));
+        (byAlice.ParticipantAId, byAlice.ParticipantBId).Should().Be(Conversation.OrderPair(bob, alice));
+        byAlice.HasParticipant(alice).Should().BeTrue();
+        byAlice.HasParticipant(bob).Should().BeTrue();
+        byAlice.Messages.Should().BeEmpty();
     }
 
     [Test]
@@ -74,6 +77,34 @@ public sealed class ConversationTests
         message.Body.Should().Be(longBody);
         var evt = conversation.DomainEvents.OfType<MessageSentDomainEvent>().Single();
         evt.BodyPreview.Should().HaveLength(120);
+    }
+
+    [Test]
+    public void SendMessage_ShouldNotCutThePreviewInsideACharacter()
+    {
+        // The 120th UTF-16 unit is the first half of the emoji (a surrogate pair): cut there, the preview would end in
+        // half a character, which no JSON writer accepts.
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+
+        conversation.SendMessage(alice, new string('a', 119) + "😀 and more");
+
+        conversation.DomainEvents.OfType<MessageSentDomainEvent>().Single().BodyPreview
+            .Should().Be(new string('a', 119));
+    }
+
+    [Test]
+    public void SendMessage_ShouldNotCutThePreviewInsideAGrapheme()
+    {
+        // A thumbs-up with a skin tone is two characters (four UTF-16 units) the reader sees as one: the preview keeps
+        // it whole or not at all, never the bare thumbs-up.
+        var alice = Guid.CreateVersion7();
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+
+        conversation.SendMessage(alice, new string('a', 118) + "👍🏽 and more");
+
+        conversation.DomainEvents.OfType<MessageSentDomainEvent>().Single().BodyPreview
+            .Should().Be(new string('a', 118));
     }
 
     [Test]

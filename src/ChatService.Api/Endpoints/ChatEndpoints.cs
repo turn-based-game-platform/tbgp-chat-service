@@ -1,5 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Platform.Shared.Kernel.Paging;
 using Platform.Shared.Security;
 using Platform.Shared.Web;
 using TurnBasedGame.ChatService.Application.Commands.AcceptInvite;
@@ -10,7 +11,6 @@ using TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
 using TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Commands.StartConversation;
-using TurnBasedGame.ChatService.Application.Dto;
 using TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
 using TurnBasedGame.ChatService.Application.Queries.GetConversations;
 using TurnBasedGame.ChatService.Application.Queries.GetInvite;
@@ -38,8 +38,8 @@ public static class ChatEndpoints
         app.MapPost("/invites/{id:guid}/decline", DeclineInvite).RequireAuthorization();
         app.MapPost("/invites/{id:guid}/cancel", CancelInvite).RequireAuthorization();
 
-        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization("platform.admin");
-        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization("platform.admin");
+        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization(PlatformPolicies.Admin);
+        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization(PlatformPolicies.Admin);
 
         return app;
     }
@@ -91,17 +91,19 @@ public static class ChatEndpoints
         return Results.Ok(result);
     }
 
-    private static async Task<IResult> GetMessages(Guid id, [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    // A conversation's messages: a cursor feed, newest first — `before` scrolls back, `after` reads what arrived since.
+    private static async Task<IResult> GetMessages(
+        Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct,
+        [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
+        [FromQuery] string? sort = null)
     {
         if (!Guid.TryParse(userContext.UserId, out var userId))
         {
             return Results.Unauthorized();
         }
 
-        var result = await mediator.Send(new GetMessagesQuery(id, userId, page, pageSize), ct);
-        return result is null
-            ? Results.NotFound()
-            : Results.Ok(PageResult<MessageDto>.Create(result.Value.Items, result.Value.TotalCount, page, pageSize));
+        var page = await mediator.Send(new GetMessagesQuery(id, userId, new CursorPageRequest(limit, before, after, sort)), ct);
+        return page is null ? Results.NotFound() : Results.Ok(page);
     }
 
     private static async Task<IResult> SendMessage(Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
@@ -174,10 +176,14 @@ public static class ChatEndpoints
         return result.IsSuccess ? Results.Ok() : result.ToProblem(http);
     }
 
-    private static async Task<IResult> GetAdminMessages(Guid id, [FromQuery] int page, [FromQuery] int pageSize, IMediator mediator, CancellationToken ct)
+    // The same feed for admin monitoring, deleted messages included and flagged.
+    private static async Task<IResult> GetAdminMessages(
+        Guid id, IMediator mediator, CancellationToken ct,
+        [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
+        [FromQuery] string? sort = null)
     {
-        var (items, totalCount) = await mediator.Send(new GetAdminConversationMessagesQuery(id, page, pageSize), ct);
-        return Results.Ok(PageResult<MessageDto>.Create(items, totalCount, page, pageSize));
+        var page = await mediator.Send(new GetAdminConversationMessagesQuery(id, new CursorPageRequest(limit, before, after, sort)), ct);
+        return Results.Ok(page);
     }
 
     private static async Task<IResult> AdminBroadcast(Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)

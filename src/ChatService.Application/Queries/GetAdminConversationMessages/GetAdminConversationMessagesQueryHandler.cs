@@ -1,18 +1,17 @@
 using MediatR;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Application.Dto;
 using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Queries.GetAdminConversationMessages;
 
 public sealed class GetAdminConversationMessagesQueryHandler(IMessageRepository repository)
-    : IRequestHandler<GetAdminConversationMessagesQuery, (List<MessageDto> Items, int TotalCount)>
+    : IRequestHandler<GetAdminConversationMessagesQuery, CursorPage<MessageDto>>
 {
-    public async Task<(List<MessageDto> Items, int TotalCount)> Handle(GetAdminConversationMessagesQuery query, CancellationToken ct)
+    public async Task<CursorPage<MessageDto>> Handle(GetAdminConversationMessagesQuery query, CancellationToken ct)
     {
         // Admin monitoring includes soft-deleted messages (DTO flags them as deleted).
-        var messages = await repository.GetByConversationIdIncludingDeletedAsync(query.ConversationId, query.Page, query.PageSize, ct);
-        var totalCount = await repository.CountByConversationIdIncludingDeletedAsync(query.ConversationId, ct);
-        var dtos = messages.Select(MessageDto.FromEntity).ToList();
-        return (dtos, totalCount);
+        var page = await repository.GetPageIncludingDeletedAsync(query.ConversationId, query.Page, ct);
+        return page.Map(MessageDto.FromEntity);
     }
 }

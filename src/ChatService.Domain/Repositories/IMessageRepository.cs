@@ -1,14 +1,16 @@
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Domain.Entities;
 
 namespace TurnBasedGame.ChatService.Domain.Repositories;
 
 public interface IMessageRepository
 {
-    Task<List<Message>> GetByConversationIdAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default);
-    Task<int> CountByConversationIdAsync(Guid conversationId, CancellationToken ct = default);
+    /// <summary>A page of a conversation's messages, in the order <see cref="ChatLists.MessageSorts"/> allows.</summary>
+    Task<CursorPage<Message>> GetPageAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default);
 
-    // Admin monitoring: include soft-deleted messages (bypass the query filter) so moderators
-    // can still see what was removed.
-    Task<List<Message>> GetByConversationIdIncludingDeletedAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default);
-    Task<int> CountByConversationIdIncludingDeletedAsync(Guid conversationId, CancellationToken ct = default);
+    /// <summary>
+    /// The same feed for admin monitoring: soft-deleted messages included (past the query filter), so moderators can
+    /// still see what was removed.
+    /// </summary>
+    Task<CursorPage<Message>> GetPageIncludingDeletedAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default);
 }

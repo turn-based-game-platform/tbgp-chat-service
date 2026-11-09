@@ -1,11 +1,13 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Application.Logging;
 using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.AcceptInvite;
 
-public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo)
+public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo, ILogger<AcceptInviteCommandHandler> logger)
     : IRequestHandler<AcceptInviteCommand, Result>
 {
     public async Task<Result> Handle(AcceptInviteCommand cmd, CancellationToken ct)
@@ -16,6 +18,12 @@ public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo)
             return DomainErrors.Invite.NotFound(cmd.InviteId);
         }
 
-        return invite.Accept(cmd.PlayerId);
+        var result = invite.Accept(cmd.PlayerId);
+        if (result.IsSuccess)
+        {
+            ChatLog.InviteAccepted(logger, invite.Id, invite.ConversationId);
+        }
+
+        return result;
     }
 }

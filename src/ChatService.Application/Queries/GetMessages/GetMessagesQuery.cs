@@ -1,7 +1,9 @@
 using MediatR;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Application.Dto;
 
 namespace TurnBasedGame.ChatService.Application.Queries.GetMessages;
 
-public sealed record GetMessagesQuery(Guid ConversationId, Guid RequestingPlayerId, int Page, int PageSize)
-    : IRequest<(List<MessageDto> Items, int TotalCount)?>;
+/// <summary>A page of a conversation's message feed; <c>null</c> when the caller is not a participant (a 404).</summary>
+public sealed record GetMessagesQuery(Guid ConversationId, Guid RequestingPlayerId, CursorPageRequest Page)
+    : IRequest<CursorPage<MessageDto>?>;

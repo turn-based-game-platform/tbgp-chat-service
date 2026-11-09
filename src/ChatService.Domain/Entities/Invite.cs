@@ -27,6 +27,12 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
 
     public IReadOnlyCollection<InviteStatusHistory> History => _history.AsReadOnly();
 
+    /// <summary>
+    /// Whether the invite's time is up. Expiry is lazy: an expired invite stays <see cref="InviteStatus.Pending"/>
+    /// until something touches it — it can no longer be accepted, and a new invite closes it (<see cref="Expire"/>).
+    /// </summary>
+    public bool HasExpired => ExpiresAtUtc <= DateTime.UtcNow;
+
     private Invite() { }
 
     private Invite(Guid id, Guid conversationId, Guid inviterId, Guid inviteeId) : base(id)
@@ -58,7 +64,7 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
             return DomainErrors.Invite.NotInvitee(Id);
         }
 
-        if (ExpiresAtUtc <= DateTime.UtcNow)
+        if (HasExpired)
         {
             return DomainErrors.Invite.Expired(Id);
         }

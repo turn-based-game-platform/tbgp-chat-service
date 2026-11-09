@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Shared.Infrastructure.Persistence;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Domain.Entities;
 using TurnBasedGame.ChatService.Domain.Repositories;
 using TurnBasedGame.ChatService.Infrastructure.Data;
@@ -18,9 +20,18 @@ public sealed class ConversationRepository(ChatDbContext context) : IConversatio
             .ToListAsync(ct);
 
     public async Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
-        => await context.Conversations.FirstOrDefaultAsync(
-            c => (c.ParticipantAId == playerAId && c.ParticipantBId == playerBId)
-              || (c.ParticipantAId == playerBId && c.ParticipantBId == playerAId), ct);
+    {
+        // One equality on the pair's unique index: the pair is stored in one order.
+        var (first, second) = Conversation.OrderPair(playerAId, playerBId);
+        return await context.Conversations.FirstOrDefaultAsync(
+            c => c.ParticipantAId == first && c.ParticipantBId == second, ct);
+    }
+
+    public Task LockPairAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
+    {
+        var (first, second) = Conversation.OrderPair(playerAId, playerBId);
+        return context.Database.LockForTransactionAsync($"chat:pair:{first}:{second}", ct);
+    }
 
     public async Task<Conversation?> GetWithMessageAsync(Guid conversationId, Guid messageId, CancellationToken ct = default)
         => await context.Conversations
@@ -34,32 +45,13 @@ public sealed class ConversationRepository(ChatDbContext context) : IConversatio
 
 public sealed class MessageRepository(ChatDbContext context) : IMessageRepository
 {
-    public async Task<List<Message>> GetByConversationIdAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
-        => await context.Messages
-            .AsNoTracking()
-            .Where(m => m.ConversationId == conversationId)
-            .OrderByDescending(m => m.SentAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+    public Task<CursorPage<Message>> GetPageAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default)
+        => ChatListQueries.MessageFeed(context, conversationId, includeDeleted: false)
+            .ToCursorPageAsync(ChatListQueries.Messages, page, ct);
 
-    public async Task<int> CountByConversationIdAsync(Guid conversationId, CancellationToken ct = default)
-        => await context.Messages.CountAsync(m => m.ConversationId == conversationId, ct);
-
-    public async Task<List<Message>> GetByConversationIdIncludingDeletedAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
-        => await context.Messages
-            .AsNoTracking()
-            .IgnoreQueryFilters()
-            .Where(m => m.ConversationId == conversationId)
-            .OrderByDescending(m => m.SentAtUtc)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
-
-    public async Task<int> CountByConversationIdIncludingDeletedAsync(Guid conversationId, CancellationToken ct = default)
-        => await context.Messages
-            .IgnoreQueryFilters()
-            .CountAsync(m => m.ConversationId == conversationId, ct);
+    public Task<CursorPage<Message>> GetPageIncludingDeletedAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default)
+        => ChatListQueries.MessageFeed(context, conversationId, includeDeleted: true)
+            .ToCursorPageAsync(ChatListQueries.Messages, page, ct);
 }
 
 public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
@@ -71,17 +63,11 @@ public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
         => await context.Invites.FirstOrDefaultAsync(
             i => i.ConversationId == conversationId && i.Status == InviteStatus.Pending, ct);
 
-    public async Task<List<Invite>> GetExpiredPendingAsync(CancellationToken ct = default)
-        => await context.Invites
-            .Where(i => i.Status == InviteStatus.Pending && i.ExpiresAtUtc < DateTime.UtcNow)
-            .ToListAsync(ct);
+    public Task LockInvitesAsync(Guid conversationId, CancellationToken ct = default)
+        => context.Database.LockForTransactionAsync($"chat:invites:{conversationId}", ct);
 
-    public async Task<List<Invite>> GetByPlayerIdAsync(Guid playerId, CancellationToken ct = default)
-        => await context.Invites
-            .AsNoTracking()
-            .Where(i => i.InviterId == playerId || i.InviteeId == playerId)
-            .OrderByDescending(i => i.CreatedAtUtc)
-            .ToListAsync(ct);
+    public async Task<List<Invite>> GetActiveByPlayerIdAsync(Guid playerId, int limit, CancellationToken ct = default)
+        => await ChatListQueries.ActiveInvites(context, playerId, DateTime.UtcNow, limit).ToListAsync(ct);
 
     public async Task AddAsync(Invite invite, CancellationToken ct = default)
         => await context.Invites.AddAsync(invite, ct);

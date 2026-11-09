@@ -1,5 +1,6 @@
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Kernel.Paging;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
 using TurnBasedGame.ChatService.Domain.Entities;
 using TurnBasedGame.ChatService.Domain.Repositories;
@@ -23,8 +24,8 @@ public sealed class ConversationCacheTests
         var convRepo = new CountingConversationRepository(conversation);
         var handler = new GetMessagesQueryHandler(new EmptyMessageRepository(), convRepo, new InMemoryPlatformCache());
 
-        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, 1, 20), default);
-        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, 1, 20), default);
+        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, new CursorPageRequest()), default);
+        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, new CursorPageRequest()), default);
 
         convRepo.GetByIdCalls.Should().Be(1, "participants are immutable and cached after the first read");
     }
@@ -37,8 +38,8 @@ public sealed class ConversationCacheTests
         var handler = new GetMessagesQueryHandler(
             new EmptyMessageRepository(), new CountingConversationRepository(conversation), new InMemoryPlatformCache());
 
-        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, 1, 20), default);              // participant → caches
-        var stranger = await handler.Handle(new GetMessagesQuery(conversation.Id, Guid.CreateVersion7(), 1, 20), default);
+        await handler.Handle(new GetMessagesQuery(conversation.Id, alice, new CursorPageRequest()), default);    // participant → caches
+        var stranger = await handler.Handle(new GetMessagesQuery(conversation.Id, Guid.CreateVersion7(), new CursorPageRequest()), default);
 
         stranger.Should().BeNull("a non-participant must get 404 even when the conversation is cached");
     }
@@ -59,6 +60,8 @@ public sealed class ConversationCacheTests
         public Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
             => Task.FromResult<Conversation?>(conversation);
 
+        public Task LockPairAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default) => Task.CompletedTask;
+
         public Task<Conversation?> GetWithMessageAsync(Guid conversationId, Guid messageId, CancellationToken ct = default)
             => Task.FromResult(conversation.Id == conversationId ? conversation : null);
 
@@ -67,16 +70,10 @@ public sealed class ConversationCacheTests
 
     private sealed class EmptyMessageRepository : IMessageRepository
     {
-        public Task<List<Message>> GetByConversationIdAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
-            => Task.FromResult(new List<Message>());
+        public Task<CursorPage<Message>> GetPageAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default)
+            => Task.FromResult(new CursorPage<Message>([], null, false));
 
-        public Task<int> CountByConversationIdAsync(Guid conversationId, CancellationToken ct = default)
-            => Task.FromResult(0);
-
-        public Task<List<Message>> GetByConversationIdIncludingDeletedAsync(Guid conversationId, int page, int pageSize, CancellationToken ct = default)
-            => Task.FromResult(new List<Message>());
-
-        public Task<int> CountByConversationIdIncludingDeletedAsync(Guid conversationId, CancellationToken ct = default)
-            => Task.FromResult(0);
+        public Task<CursorPage<Message>> GetPageIncludingDeletedAsync(Guid conversationId, CursorPageRequest page, CancellationToken ct = default)
+            => Task.FromResult(new CursorPage<Message>([], null, false));
     }
 }

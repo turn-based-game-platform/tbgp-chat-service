@@ -1,11 +1,15 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Platform.Shared.Kernel.Primitives;
+using TurnBasedGame.ChatService.Application.Logging;
 using TurnBasedGame.ChatService.Domain.Errors;
 using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.AdminBroadcast;
 
-public sealed class AdminBroadcastCommandHandler(IConversationRepository conversationRepo)
+public sealed class AdminBroadcastCommandHandler(
+    IConversationRepository conversationRepo,
+    ILogger<AdminBroadcastCommandHandler> logger)
     : IRequestHandler<AdminBroadcastCommand, Result>
 {
     public async Task<Result> Handle(AdminBroadcastCommand cmd, CancellationToken ct)
@@ -17,6 +21,7 @@ public sealed class AdminBroadcastCommandHandler(IConversationRepository convers
         }
 
         conversation.SendSystemMessage(cmd.Body, cmd.AdminId);
+        ChatLog.AdminBroadcastSent(logger, conversation.Id);
         return Result.Success();
     }
 }
