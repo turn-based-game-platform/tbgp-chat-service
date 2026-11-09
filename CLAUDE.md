@@ -13,7 +13,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
 - **Validation:** FluentValidation 12.2
 - **Logging:** Serilog (structured, English-only messages)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `TestPostgres` / `TestImages`), `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`, for the business lines)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `ServiceTestContainers` / `TestImages`), `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`, for the business lines)
 
 ## Forbidden Patterns
 - **AutoMapper** — use explicit static `FromEntity()` factory methods
@@ -36,7 +36,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **Find or create:** one conversation per pair and one pending invite per conversation, held by the database — the pair is stored in one order (`Conversation.OrderPair`, smaller id first) under the unique `ix_conversations_pair`; `ix_invites_one_pending` is a partial unique index. `StartConversation` and `CreateInvite` first take a transaction lock (`LockForTransactionAsync`, keys `chat:pair:{first}:{second}` and `chat:invites:{conversationId}`), so the second of two requests waits for the first and finds what it created; the indexes stay the guarantee.
 - **Lists:** a conversation's messages are a cursor feed by id (a UUIDv7 — the order they were sent), newest first, for players and for admin monitoring (`ChatLists`, `ChatListQueries`, served by `ix_messages_feed` on (`conversation_id`, `id`)). "My invites" is a bounded list, not a feed: active only, newest first, at most 100, served by the partial indexes `ix_invites_pending_inviter` and `ix_invites_pending_invitee`. `/conversations` stays unbounded until the conversation feed of the group-chat release.
 - **Index names:** an index named in the model gets its database name only through `HasDatabaseName`; the list tests check the index by that name, on a table holding a realistic volume and distribution, vacuumed and analyzed (with a few conversations, each a large share of the table, the planner walks the primary key instead).
-- **The database:** UTF-8, the built-in `C.UTF-8` collation (platform libs check it before the migrations; another database stops the start). Tests build their containers with `TestPostgres.Builder()` and `TestImages` — the local stack's versions.
+- **The database:** UTF-8, the built-in `C.UTF-8` collation (platform libs check it before the migrations; another database stops the start). Tests start their containers with `ServiceTestContainers` — the local stack's versions.
 - **Settings checked at start (platform libs):** the `Auth` section (an absolute authority, the audience) and `RabbitMQ:Host` are required — a missing or invalid value stops the start with the key's name; no `localhost` fallback in code. The test host sets `RabbitMQ:Host` to the unreachable test broker.
 - **Redis — only a cache:** the conversation participants are cached (immutable; a non-participant still gets a 404 from cached data), best effort (`AddPlatformRedisCache`): with Redis down a read goes to the database.
 - **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`

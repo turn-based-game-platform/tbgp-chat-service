@@ -10,7 +10,7 @@ P2P 1:1 messaging microservice for the Turn-Based Game Platform. Manages convers
 - **Validation:** FluentValidation 12.2
 - **CQRS:** MediatR 12.4.1
 - **Logging:** Serilog (structured, English-only)
-- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `TestPostgres` / `TestImages`)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `ServiceTestContainers` / `TestImages`)
 
 ## Architecture
 
