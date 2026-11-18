@@ -44,6 +44,19 @@ Clean Architecture / DDD / CQRS — four layers:
 | `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
 | `GET` | `/version` | Public (build metadata) |
 
+## Settings
+
+`appsettings.json` holds only the service's behaviour — the log levels, the retry ladder of the bus, the token audience, the console log — and is the same everywhere. A deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment variables. A missing or invalid value stops the start, naming the key.
+
+| Key | What |
+|---|---|
+| `ConnectionStrings:Default` | The service's PostgreSQL database |
+| `ConnectionStrings:redis` | Redis — the cache of the conversation participants |
+| `RabbitMQ:Host` | The broker: a host name, or an AMQP address with its credentials |
+| `Auth:Authority` | The identity provider: https, or plain http only when it is local |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
+| `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — optional, none by default |
+
 ## Key Design Decisions
 
 - **Invite state machine:** `Invite` entity with states `Pending → Accepted / Declined / Cancelled / Expired`. State transitions enforced through explicit aggregate root methods; expiry is lazy (5-minute TTL, no background worker): `accept` refuses an expired invite, and a new invite closes an expired pending one.
