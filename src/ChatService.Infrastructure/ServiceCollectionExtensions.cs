@@ -14,10 +14,7 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddChatInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("Default")
-            ?? throw new InvalidOperationException("Connection string 'Default' is required.");
-
-        services.AddPlatformDbContext<ChatDbContext>(connectionString);
+        services.AddPlatformDbContext<ChatDbContext>(configuration);
         services.AddPlatformInfrastructure();
         services.AddScoped<IDomainEventMapper, ChatDomainEventMapper>();
         services.AddScoped<IStateHistoryWriter, InviteStateHistoryWriter>();
