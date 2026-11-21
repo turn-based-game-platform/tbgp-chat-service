@@ -1,0 +1,110 @@
+# Changelog
+
+All notable changes to the Chat Service are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.4.0] - 2026-11-20
+
+### Added
+
+- The service image: a two-stage `Dockerfile` — built in the .NET SDK image, run on the chiseled ASP.NET Core 10.0.15
+  runtime (no shell, a non-root user), both base images pinned by digest; the package-feed token is a BuildKit secret
+  that never lands in a layer.
+- The main pipeline: a merge to `main` runs the gate again, pushes the image to GHCR (tags: the version and
+  `sha-<commit>`) and puts the annotated tag `vX.Y.Z`, naming the image digest, on the merge commit; a version already
+  tagged stops the run, so every merge to `main` carries a new version.
+
+### Changed
+
+- **A deployment's environment comes from its environment file** (`Platform.Shared.*` **1.25.0**): the service reads `/run/secrets/environment.json` over `appsettings.json` as its last configuration layer, and in Production it does not start without it. `appsettings.json` keeps only the behaviour — the log levels, the retry ladder, the token audience, the console log: the database, Redis, the broker, the identity provider and Seq left it with their `localhost` defaults, so a deployment that forgets one stops at start, naming the key, instead of reaching for `localhost`. The local stack gives the same keys as environment variables.
+- **A missing connection string is named at start:** the committed `ConnectionStrings:Default` was an empty string, which passed the service's own check, and without the database's address the service failed later in the driver, at its first migration, naming nothing. The database registration now reads the key itself and refuses a missing or empty one by its name.
+- **The logs go to Seq when the environment names it:** in Production `Serilog:WriteTo:Seq:Args:serverUrl` is required, elsewhere optional — the tests no longer ship their logs to a local Seq.
+- **The identity provider's address decides whether its metadata needs https:** `Auth:RequireHttpsMetadata` is gone — an `Auth:Authority` on https is reached over https only, plain http is accepted only for a local one.
+- **Redis is read from `ConnectionStrings:redis` only** (the name the local stack gives it); `Redis:ConnectionString` is gone.
+
+### Security
+
+- **Each package is restored from one source only** (`packageSourceMapping` in `nuget.config`): `Platform.Shared.*`
+  from the platform's feed, `TurnBasedGame.*` from the product's, everything else from nuget.org — the image's build
+  too. NuGet took a package from whichever source answered first, so the same id and version published on nuget.org
+  could have reached a build (the warning NU1507 said so).
+
+### Dependencies
+
+- Moved the .NET packages to the security servicing release **10.0.15** (from 10.0.13), the local `dotnet-ef` tool with them.
+- Bumped `Platform.Shared.*` to **1.23.1** (its own .NET packages on 10.0.15; nothing changes here), then **1.25.0** (the environment file; the database and Redis read by their registrations; https from the identity provider's address; Seq required in Production).
+
+## [0.3.0] - 2026-11-09
+
+### Changed
+
+- **Explicit nulls on every channel** (`Platform.Shared.*` **1.10.0**): HTTP responses, bus messages and the participant cache write a null property as `"field": null` instead of omitting it (0.2.1 below still omitted nulls). Readers are unaffected.
+- **One error contract for the frontend** (`Platform.Shared.*` **1.11.0**): a validation error is a list of `{ field, code, message, params }` under the request's own field names (`body`, `otherPlayerId`, `inviteeId`) with stable codes (`Validation.NotEmpty`, `Validation.NotEqual`, …) — **breaking for a client that parsed the old `errors` dictionary**. A request that cannot be bound is a 400 naming the field, and every error status answers with a problem body carrying `errorCode` + `traceId`, including 401, 403 and an unknown route.
+- **The platform request pipeline:** request validation runs in the shared `ValidationBehavior` (the local copy is gone), and the error middleware runs first, so a failure in authentication answers with a problem body, not an empty 500.
+- `Messaging:Retry` is configured (1 s, 5 s, 15 s) for the consumers this service will get; it has none yet. The events it publishes keep the trace of the request that caused them through the outbox into every consumer.
+- **Redis is only a cache** (`Platform.Shared.*` **1.14.0**): while Redis is down the conversation participants are read from the database, and `/ready` reports Redis `degraded` with the service still ready. `/ready` also reports the outbox (`degraded` once an event has waited longer than `Messaging:Outbox:MaxAge`, 1 minute) — a publisher with no consumers learns of a broker outage only this way.
+- **The database schema is named in snake_case** — every table, column, key and index. Needs the regenerated `InitialCreate` (reset the local database once).
+- **The admin routes use the platform's admin policy** (`PlatformPolicies.Admin`), not a policy name typed by hand.
+- **The client's address behind a proxy** is read from `X-Forwarded-For` only when the request comes from a proxy listed in `ForwardedHeaders:KnownProxies` / `ForwardedHeaders:KnownNetworks` (none by default — the header is ignored), so the logs see the player, not the proxy (`Platform.Shared.*` **1.14.0**).
+- **The service does not start without its settings** (`Platform.Shared.*` **1.17.0**): the `Auth` section (the identity provider's absolute address, the audience) and `RabbitMQ:Host` are required — a missing or invalid value stops the start with the key's name, instead of a silent fallback to `localhost` that would reject every token in production.
+- **The service starts only on the platform's database** (`Platform.Shared.*` **1.18.0**): UTF-8, collated by PostgreSQL's built-in `C.UTF-8` provider (PostgreSQL 17+) — otherwise it stops before its migrations, naming what differs. **Reset the local database's volume** (a cluster created with the image's default is collated by libc).
+- **Log levels come only from `Logging:LogLevel`** (`Platform.Shared.*` **1.16.0**): Serilog writes, it no longer filters (`Serilog:MinimumLevel` is gone); a command's end is logged at Information, a query's at Debug, a request slower than `SlowRequests:Threshold` (500 ms) as a Warning.
+- **A conversation's messages are a feed read by cursor** — `GET /conversations/{id}/messages` and the admin's `GET /admin/conversations/{id}/messages` take `limit` (1 to 100, 50 by default), `before` or `after` (a cursor) and `sort` (`-id`, newest first — the default — or `id`), and answer `{ items, nextCursor, hasMore, previousCursor }` instead of `page`/`pageSize` and a total — **breaking** for a client of either. A chat scrolls back with `before` its `nextCursor` and, after a reconnect, reads what arrived with `after` its `previousCursor`; messages sent meanwhile never shift a page. One index (`conversation_id`, `id`) serves both reads (`InitialCreate` was regenerated — reset the local database once).
+- **The invite milestones and an admin's broadcast are logged:** an invite created, accepted, declined, cancelled or expired, and a broadcast, each write one Information line naming the invite or the conversation by id; who acted is the request's `UserId`, on every line. A message's text and a broadcast's body are never logged. Every line is a source-generated method (`[LoggerMessage]`).
+- **"My invites" lists only the active ones** (`GET /invites/mine`): pending and before their deadline, sent and received, the newest first, at most 100 — it listed every invite the player ever had, without a bound. Partial indexes holding only the pending invites serve it. **Breaking** for a client that read resolved invites there (each is still at `GET /invites/{id}`).
+
+### Fixed
+
+- **A crash at startup exited with code 0:** the startup failure was logged and swallowed, so an orchestrator saw a clean exit and would not restart the service. The failure is now rethrown and the process exits with an error.
+- **`/ready` answered 500 and checked nothing** (the health check service was never registered). It now checks the service's own dependencies — the database, Redis and the bus (`Platform.Shared.*` **1.13.0**): a failing database makes the service unready (503). `/health` still checks nothing.
+- **Two conversations for one pair, two pending invites in one conversation.** "Find or create" checked and then inserted, so two requests at once (both players opening their chat, a double submit) both found nothing and both inserted — the pair's history split between two conversations, and a conversation got two pending invites. A conversation now stores its pair in one order under a unique index, and a conversation holds at most one pending invite (a partial unique index); `StartConversation` and `CreateInvite` take a transaction lock on the pair or the conversation first, so the second request waits for the first and gets its conversation — or a 409 `Invite.AlreadyPending` — instead of a duplicate or a 500. `InitialCreate` was regenerated (reset the local database once).
+- **An expired invite blocked the conversation's next one for good.** Expiry is lazy (only `accept` checks it), so an invite whose time was up stayed pending, and every new invite in that conversation was refused as `Invite.AlreadyPending` until the inviter cancelled it. A new invite now closes an expired pending one (it becomes `Expired`, and its expiry event goes out) and takes its place in the same transaction. A read still shows such an invite as pending until then: its `expiresAt` is the truth.
+- **A message's preview could end in half a character.** The preview in the message events was cut at 120 UTF-16 units, so an emoji at the cut (a surrogate pair) left half a character — shown as "�" — and an emoji with a skin tone could lose its tone. The preview is now cut between graphemes.
+- **A database or Redis that was temporarily unreachable answered 500** (`General.Internal`); it now answers `503 General.ServiceUnavailable` with `Retry-After` (`Platform.Shared.*` **1.14.0**). A request the client aborted is no longer logged as an error, and a unique-index violation answers 409 `General.Conflict`, not 500.
+- **A message page of `page=0` or of a negative size answered 500** (a negative offset reached the database), and a page's size had no bound. The feed's `limit`, `before`/`after` and `sort` are checked — a bad one is a 400 under its own field.
+
+### Removed
+
+- The repository method that read expired pending invites (`GetExpiredPendingAsync`): nothing called it — there is no background expiry.
+
+### Dependencies
+
+- Removed the unused `OpenIddict.AspNetCore` / `OpenIddict.EntityFrameworkCore` **6.1.0** version pins from `Directory.Packages.props` — no project ever referenced them (the service validates JWTs locally via `Platform.Shared.Security`); no behavioural change.
+- Bumped `Platform.Shared.*` to **1.10.0**, then **1.11.0**, then **1.13.0**, then **1.18.0** (with `Platform.Shared.Validation`), then **1.18.1** (the migration lock is released on the connection it was taken on — a later start no longer waits for a lock left behind), then **1.19.0**, then **1.20.0** (no request of this service carries an enum), then **1.21.0** (a rejection is logged without a stack), then **1.22.0** (a test helper of the BFFs, nothing changes here), then **1.23.0** (the tests' containers, host, header sign-in and schema check now come from `Platform.Shared.Testing`, which also brings the container packages); the integration tests use the new `Platform.Shared.Testing` (quiet test host), the platform's images (PostgreSQL 18.3 created as the platform's, Redis 8.6, RabbitMQ 4.3) and an unreachable broker instead of the local one; they read the business log lines with `Microsoft.Extensions.Diagnostics.Testing` **10.11.0**.
+- The application layer references `Platform.Shared.Validation` (the list rules) instead of `Platform.Shared.Web`, which it never used, and the unused `Platform.Shared.Storage` is gone.
+- CI: the PR pipeline runs on `ubuntu-24.04` (pinned deliberately) with `actions/checkout@v7` and `actions/setup-dotnet@v6` (Node 24); the format gate also runs the analyzers.
+
+## [0.2.1] - 2026-10-27
+
+### Changed
+
+- **One JSON policy for every channel.** The service registers `AddPlatformJson()` in its composition root, so HTTP responses now follow the platform policy too: camelCase (as before), **null fields omitted**, **enums as strings**. Readers stay case-insensitive.
+
+### Dependencies
+
+- Bumped `TurnBasedGame.Contracts` to **1.1.0** (game events gained per-player views and the full outcome; this service consumes none of them — dependency bump only).
+- Bumped `Platform.Shared.*` to **1.9.0** (unified platform JSON policy: the message bus and the Redis cache now serialize with the platform defaults — camelCase, enums as strings, nulls omitted; readers still accept the previous form, so in-flight messages and cached entries stay readable).
+
+## [0.2.0] - 2026-10-27
+
+### Changed
+
+- Product integration events now come from the new **`TurnBasedGame.Contracts`** package (moved out of `Platform.Shared.Contracts`); bumped `Platform.Shared.*` to **1.7.0**. Behaviour unchanged; the MassTransit message urn moved to the `TurnBasedGame.Contracts.*` namespace.
+- **Typed error contract** (`Platform.Shared.*` **1.8.0**): failures now return RFC 7807 ProblemDetails carrying a machine-readable `errorCode`, structured `params`, and a `traceId` (matching the logs), with the HTTP status derived from the domain error's `DomainErrorKind` in one place; `Result` failures go through the same envelope via `ToProblem`. Semantics sharpened: a non-participant still gets `404` (anti-enumeration), but acting on an invite you are not party to is now `403` (was `409`).
+
+## [0.1.0] - 2026-10-25
+
+Baseline — the functionally-complete, green service at the start of continuous changelog tracking.
+
+### Added
+
+- **P2P 1:1 conversations:** get-or-create (`POST /conversations`), list, with timestamps. `Conversation` aggregate root; `Message` is a child.
+- **Messages:** send and list; **sender-only soft-delete** (`DELETE …/messages/{messageId}` via `Conversation.DeleteMessage`, `Message : ISoftDeletable`). A global query filter hides deleted messages from players; admin monitoring reads them (`IgnoreQueryFilters`, flagged `isDeleted`). No `MessageDeleted` event yet.
+- **Invite state machine:** `Pending → Accepted / Declined / Cancelled / Expired`, enforced in domain methods; irreversible transitions. Expiration is lazy (checked on `Accept`, `ExpiresAtUtc = created + 5 min`; no background worker). Accepting an invite is what starts a `GameSession` (via the event).
+- **Admin:** view any conversation's messages (incl. soft-deleted), broadcast a System message to a conversation; live monitoring via the `admin:monitoring` SignalR group.
+- **Messaging (RabbitMQ / Outbox):** produces `MessageSent`, `InviteCreated/Accepted/Declined/Cancelled/Expired`, `SystemBroadcastSent` via the platform `DomainEventDispatcherInterceptor` → Outbox.
+- **Platform conventions:** EF Core 10 + Npgsql, `xmin` concurrency, UUIDv7 PKs, `IAuditable`, Serilog, `/health` + `/ready`, centralized `IExceptionHandler`.

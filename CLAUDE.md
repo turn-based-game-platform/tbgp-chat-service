@@ -1,0 +1,87 @@
+# tbgp-chat-service — AI Agent Instructions
+
+## Project Type
+.NET 10 microservice — Clean Architecture / DDD / CQRS.
+
+## Domain Responsibility
+P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled / Expired`). Next: group chats with real membership, and the chat `Invite` aggregate replaced by the game lobby (design: `lobby-and-group-chat.en.md`). Domain events are published via RabbitMQ using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit RabbitMQ producer).
+
+## Technology Stack
+- **Runtime:** .NET 10, C# 14
+- **ORM:** EF Core 10.0, Npgsql (PostgreSQL 18; 17 at least — the built-in `C.UTF-8` collation), xmin concurrency
+- **Messaging:** MassTransit 8.3, RabbitMQ (Outbox via `MassTransit.EntityFrameworkCore`)
+- **CQRS:** MediatR 12.4.1 (commands/queries only, NOT notifications)
+- **Validation:** FluentValidation 12.2
+- **Logging:** Serilog (structured, English-only messages)
+- **Testing:** NUnit 4, FluentAssertions 7, Testcontainers (PostgreSQL, Redis, RabbitMQ — the platform's `ServiceTestContainers` / `TestImages`), `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`, for the business lines)
+
+## Forbidden Patterns
+- **AutoMapper** — use explicit static `FromEntity()` factory methods
+- **MediatR as event bus** — `INotification` must not be used
+- **Data Annotations for EF mapping** — use `IEntityTypeConfiguration<T>` exclusively
+- **Custom IUnitOfWork** — `DbContext.SaveChangesAsync()` is the unit of work
+- **Custom RowVersion** — use PostgreSQL `xmin` (`builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken()`)
+- **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
+- **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `ChatDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
+- **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
+- **In-memory DB for tests** — use Testcontainers (real PostgreSQL container)
+- **Controllers** — Minimal APIs only, `ControllerBase` forbidden
+- **try/catch in endpoints** — centralized `IExceptionHandler` via `Platform.Shared.Web`
+
+## Architectural Rules
+- **Clean Architecture layers:** Domain (no ext deps except Kernel) → Application (MediatR + FluentValidation) → Infrastructure (EF Core, repos, RabbitMQ/Outbox) → Api (Minimal APIs, Program.cs DI)
+- **DDD Aggregates:** `Conversation` and `Invite` are separate aggregate roots; `Message` is a child of `Conversation`, `InviteStatusHistory` is a child of `Invite`. State changes only through explicit methods on the aggregate root; no public setters; no anemic models.
+- **Message soft-delete:** `Message : ISoftDeletable`; deletion goes through the aggregate root (`Conversation.DeleteMessage(messageId, requesterId)`, sender-only). A global query filter hides deleted messages from player reads; admin monitoring reads them via `IgnoreQueryFilters` (`MessageDto.IsDeleted`). No `MessageDeleted` integration event yet.
+- **Invite state machine:** `Pending → Accepted`, `Pending → Declined`, `Pending → Cancelled`, `Pending → Expired`. Transitions are irreversible. Enforced in domain methods, not in application layer. Expiration is lazy (no background worker): `Accept()` rejects an invite past `ExpiresAtUtc`, and `CreateInvite` closes an expired pending one (`Expire()`, its event goes out) and creates the new one in the same transaction. Until something touches it an expired invite stays `Pending`: `expiresAt` is the truth, and "my invites" leaves it out.
+- **Find or create:** one conversation per pair and one pending invite per conversation, held by the database — the pair is stored in one order (`Conversation.OrderPair`, smaller id first) under the unique `ix_conversations_pair`; `ix_invites_one_pending` is a partial unique index. `StartConversation` and `CreateInvite` first take a transaction lock (`LockForTransactionAsync`, keys `chat:pair:{first}:{second}` and `chat:invites:{conversationId}`), so the second of two requests waits for the first and finds what it created; the indexes stay the guarantee.
+- **Lists:** a conversation's messages are a cursor feed by id (a UUIDv7 — the order they were sent), newest first, for players and for admin monitoring (`ChatLists`, `ChatListQueries`, served by `ix_messages_feed` on (`conversation_id`, `id`)). "My invites" is a bounded list, not a feed: active only, newest first, at most 100, served by the partial indexes `ix_invites_pending_inviter` and `ix_invites_pending_invitee`. `/conversations` stays unbounded until the conversation feed of the group-chat release.
+- **Index names:** an index named in the model gets its database name only through `HasDatabaseName`; the list tests check the index by that name, on a table holding a realistic volume and distribution, vacuumed and analyzed (with a few conversations, each a large share of the table, the planner walks the primary key instead).
+- **The database:** UTF-8, the built-in `C.UTF-8` collation (platform libs check it before the migrations; another database stops the start). Tests start their containers with `ServiceTestContainers` — the local stack's versions.
+- **Settings:** `appsettings.json` holds only the service's behaviour (log levels, the retry ladder, the token audience, the console log), and `SettingsTests` keeps it so. The deployment's environment — `ConnectionStrings:Default`, `ConnectionStrings:redis`, `RabbitMQ:Host`, `Auth:Authority`, the Seq sink — comes from the environment file (`UsePlatformEnvironmentFile`, the first call after the builder: `/run/secrets/environment.json`, required in Production); the local stack gives the same keys as environment variables. The platform libs check them at start — a missing or invalid value stops the start with the key's name, no `localhost` fallback in code; `Auth:Authority` is https, or plain http only when it is local; in Production the Seq sink is required. The test host (`UsePlatformTestHost`) sets them itself: the run's database and Redis, the unreachable test broker, a local identity provider address nothing calls.
+- **Redis — only a cache:** the conversation participants are cached (immutable; a non-participant still gets a 404 from cached data), best effort (`AddPlatformRedisCache`): with Redis down a read goes to the database.
+- **Namespaces = folder hierarchy:** `TurnBasedGame.ChatService.Domain.Entities.Conversation`
+- **Primary constructors** everywhere possible
+- **UUIDv7 for all PKs:** `GuidV7.NewGuid()` from Kernel, never `Guid.NewGuid()`
+- **Exception handling:** centralized `IExceptionHandler` (`Platform.Shared.Web`) maps `ValidationException`→400 and `DomainException`→HTTP status by its `DomainErrorKind` (`NotFound`→404, `Forbidden`→403, `Unauthorized`→401, `Validation`→422, `Conflict`→409), a unique-index violation→409, a transient infrastructure failure (database, Redis, timeout)→503 + `Retry-After`, other→500 — all as RFC 7807 ProblemDetails carrying `errorCode`/`traceId`/`params`. `Result` failures go through the same envelope via `result.ToProblem(http)`. `UsePlatformWeb()` runs first in the pipeline, right after `UsePlatformRequestLogging()`, so a failure anywhere below it answers the same way
+- **Health checks:** `/health` (liveness, no deps) + `/ready` (readiness from the platform registrations: PostgreSQL — hard; Redis, the bus and the outbox — `degraded`, the service stays ready)
+- **Serilog:** `{Timestamp} {Level} {Message} {Properties} {Exception}` format, bootstrap logger with `try/catch/finally`; levels only from `Logging:LogLevel` (Serilog writes, it does not filter)
+- **Persistence via `SaveChangesBehavior`:** `SaveChangesAsync()` is called exactly once, at the end of a command, by the platform `SaveChangesBehavior` (registered via `AddPlatformBehaviors()`). Handlers must NOT call `SaveChangesAsync()` themselves. Queries never save. All interceptors (Audit/SoftDelete/DomainEventDispatcher/StateHistory) fire inside that single call.
+- **Logging via `LoggingBehavior`:** entry/exit/duration of every Command/Query is logged by the platform `LoggingBehavior`. Handlers log business events only — no technical entry/exit logging in handlers.
+- **Explicit logs:** source-generated methods (`[LoggerMessage]`) in `Application/Logging/ChatLog.cs` — an invite created, accepted, declined, cancelled or expired, an admin's broadcast. A line names the invite or the conversation by id; who acted is the request's `UserId`, added to every line by the platform's enricher (so a target parameter is never named `UserId`). No line carries content: a message's text and a broadcast's body never reach the logs.
+
+## Naming Conventions
+- Solution: `ChatService.sln`
+- Projects: `TurnBasedGame.ChatService.Domain`, `.Application`, `.Infrastructure`, `.Api`
+- Tests: `TurnBasedGame.ChatService.Domain.Tests`, `.Infrastructure.Tests`, `.Integration.Tests`
+- DB tables/columns: `snake_case` (e.g., `conversations`, `created_at_utc`)
+- Endpoints: grouped in `ChatEndpoints.cs` as extension methods on `IEndpointRouteBuilder`
+
+## Endpoints
+| Method | Route | Access |
+|---|---|---|
+| `GET` | `/conversations` | Player |
+| `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
+| `GET` | `/conversations/{id}/messages?limit=&before=&after=&sort=` | Player (participant; a cursor feed, newest first) |
+| `POST` | `/conversations/{id}/messages` | Player |
+| `DELETE` | `/conversations/{id}/messages/{messageId}` | Player (sender only — soft-delete) |
+| `POST` | `/conversations/{id}/invites` | Player (returns `{ inviteId }`) |
+| `GET` | `/invites/mine` | Player (active only — pending, before the deadline; newest first, at most 100) |
+| `GET` | `/invites/{id}` | Player |
+| `POST` | `/invites/{id}/accept` | Player |
+| `POST` | `/invites/{id}/decline` | Player |
+| `POST` | `/invites/{id}/cancel` | Player |
+| `GET` | `/admin/conversations/{id}/messages?limit=&before=&after=&sort=` | Admin (`platform.admin` scope; the same feed, soft-deleted included, flagged `isDeleted`) |
+| `POST` | `/admin/conversations/{id}/broadcast` | Admin |
+| `GET` | `/health` | Public |
+| `GET` | `/ready` | Public |
+
+## Commits & versioning
+- `type(scope): description`, single line, no body, no co-author. Scope = the area in this repo: `domain`, `application`, `infrastructure`, `api`, `messaging`, `caching`, `invite`, `docker`, `workflows`, `deps`, `release`.
+- Own SemVer in `<VersionPrefix>` (`Directory.Build.props`) + `CHANGELOG.md`. Every merge to `main` releases the service: `.github/workflows/main-pipeline.yml` runs the gate again, builds the image from the `Dockerfile` (two stages; the package-feed token is a BuildKit secret), pushes it to GHCR (tags: the version and `sha-<commit>`) and tags the merge commit `vX.Y.Z` (annotated, naming the image digest); a version already tagged stops it — so every merge to `main` carries a new version, a dependency-only change included. Merges to `develop` are not tagged; changes gather under `## [Unreleased]`.
+
+## Build & Test Commands
+```bash
+dotnet build ChatService.sln
+dotnet test ChatService.sln
+dotnet format ChatService.sln
+```
