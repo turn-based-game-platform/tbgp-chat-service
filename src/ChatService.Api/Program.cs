@@ -11,6 +11,13 @@ using TurnBasedGame.ChatService.Application;
 using TurnBasedGame.ChatService.Infrastructure;
 using TurnBasedGame.ChatService.Infrastructure.Data;
 
+// A container's health check runs this program with --healthcheck: it asks the running process's /ready and exits
+// before anything below starts.
+if (await ReadinessProbe.RunIfAskedAsync(args) is { } exitCode)
+{
+    return exitCode;
+}
+
 LoggingExtensions.ConfigurePlatformBootstrapLogger();
 
 try
@@ -81,6 +88,8 @@ finally
 {
     Log.CloseAndFlush();
 }
+
+return 0;
 
 /// <summary>
 /// Exposed for integration tests (WebApplicationFactory).
