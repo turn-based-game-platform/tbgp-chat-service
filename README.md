@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/mark-dark.svg">
+    <img alt="" src=".github/assets/mark-light.svg" width="96" height="96">
+  </picture>
+</p>
+
 # Chat Service
 
 P2P 1:1 messaging microservice for the Turn-Based Game Platform. Manages conversations, messages, and an invite state machine with RabbitMQ/Outbox integration for reliable event publishing.
