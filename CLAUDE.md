@@ -4,7 +4,7 @@
 .NET 10 microservice — Clean Architecture / DDD / CQRS.
 
 ## Domain Responsibility
-P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled / Expired`). Next: group chats with real membership, and the chat `Invite` aggregate replaced by the game lobby (design: `lobby-and-group-chat.en.md`). Domain events are published via RabbitMQ using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit RabbitMQ producer).
+P2P 1:1 messaging between players. Manages conversations, messages, and an invite state machine (`Pending → Accepted / Declined / Cancelled / Expired`). Next: group chats with real membership, and the chat `Invite` aggregate replaced by the game lobby. Domain events are published via RabbitMQ using the Outbox pattern (EF Core interceptor → Outbox table → MassTransit RabbitMQ producer).
 
 ## Technology Stack
 - **Runtime:** .NET 10, C# 14
