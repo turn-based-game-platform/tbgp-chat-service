@@ -16,7 +16,7 @@ public sealed class GetMessagesQueryHandler(
     public async Task<CursorPage<MessageDto>?> Handle(GetMessagesQuery query, CancellationToken ct)
     {
         // Conversation participants are immutable, so cache them for the authorization
-        // check (spec §2.2) instead of loading the aggregate on every message-page read.
+        // check instead of loading the aggregate on every message-page read.
         var key = ConversationCacheKeys.ById(query.ConversationId);
         var participants = await cache.GetAsync<ConversationParticipants>(key, ct);
         if (participants is null)
