@@ -6,6 +6,9 @@ namespace TurnBasedGame.ChatService.Domain.Entities;
 
 public sealed class Message : Entity<Guid>, ISoftDeletable
 {
+    /// <summary>The longest body a message — a player's or an admin's broadcast — may have, in UTF-16 units.</summary>
+    public const int MaxBodyLength = 2000;
+
     public Guid ConversationId { get; private set; }
     public Guid? SenderId { get; private set; }
     public string Body { get; private set; } = null!;

@@ -42,7 +42,7 @@ public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ConversationId).IsRequired().HasColumnName("conversation_id");
         builder.Property(x => x.SenderId).HasColumnName("sender_id");
-        builder.Property(x => x.Body).IsRequired().HasMaxLength(2000);
+        builder.Property(x => x.Body).IsRequired().HasMaxLength(Message.MaxBodyLength);
         builder.Property(x => x.SentAtUtc).IsRequired();
         builder.Property(x => x.IsDeleted).IsRequired().HasColumnName("is_deleted");
         builder.Property(x => x.DeletedAtUtc).HasColumnName("deleted_at_utc");

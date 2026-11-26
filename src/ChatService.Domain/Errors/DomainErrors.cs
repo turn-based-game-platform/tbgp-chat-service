@@ -36,8 +36,9 @@ public static class DomainErrors
             new("Message.BodyEmpty", "Message body cannot be empty.", kind: DomainErrorKind.Validation);
 
         public static Error BodyTooLong(int length) =>
-            new("Message.BodyTooLong", $"Message body is too long ({length} chars, max 2000).",
-                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = 2000 }, DomainErrorKind.Validation);
+            new("Message.BodyTooLong", $"Message body is too long ({length} chars, max {Entities.Message.MaxBodyLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.Message.MaxBodyLength },
+                DomainErrorKind.Validation);
 
         public static Error NotFound(Guid messageId) =>
             new(NotFoundCode, $"Message '{messageId}' was not found.",
