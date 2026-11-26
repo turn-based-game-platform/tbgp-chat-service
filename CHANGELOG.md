@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   platform's cache (`GetOrSetAsync`; its policy tested on the run's Redis), `xmin` and the audit columns mapped by the
   platform (the schema is the same — no migration). The tests take the fake clock of
   `Microsoft.Extensions.TimeProvider.Testing` **10.11.0**.
+- **One .NET SDK, pinned by `global.json`** (10.0.404), locally, in CI and in the image: the runner image also carries
+  a newer SDK, which `dotnet` took without the file — its analyzers differ from the ones a developer runs.
 
 ## [0.5.0] - 2026-11-21
 
