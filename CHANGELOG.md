@@ -41,7 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- Bumped `Platform.Shared.*` to **1.29.0**, past 1.28.0: the caller's id read by the platform (`RequireUserId`), a route
+- Bumped `Platform.Shared.*` to **1.30.0**, past 1.29.0 and 1.28.0. 1.30.0 keeps the cache's read-through from putting
+  back a value a write replaced while it read — the participants this service caches never change, so nothing changes
+  here. From 1.29.0: the caller's id read by the platform (`RequireUserId`), a route
   closed unless it says otherwise (every route of this service already required a signed-in caller — `RouteAccessTests`
   holds the open ones to the probes and every admin route to the admin policy), the participants read through the
   platform's cache (`GetOrSetAsync`; its policy tested on the run's Redis), `xmin` and the audit columns mapped by the
