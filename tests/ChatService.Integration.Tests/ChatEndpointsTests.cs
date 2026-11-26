@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Security;
 
 namespace TurnBasedGame.ChatService.Integration.Tests;
 
@@ -48,6 +49,19 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    // A subject that names no account — the empty id — is no caller: every route refuses it as the platform does.
+    [TestCase("/conversations")]
+    [TestCase("/invites/mine")]
+    public async Task ASubjectOfTheEmptyId_ShouldBeUnauthenticated(string path)
+    {
+        using var client = AsPlayer(Guid.Empty);
+        var response = await client.GetAsync(path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
+            .Should().Be(UserContext.UnauthenticatedErrorCode);
     }
 
     [TestCase("Привет, мир")]
