@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A request's body is at most 64 KB** (`Platform.Shared.*` **1.28.0**): a larger one is refused with 413
   `General.PayloadTooLarge` as it is read; a message is at most 2000 characters, so no route of this service needs more.
 - **A caller whose token names no account is refused** (`Platform.Shared.*` **1.29.0**): a subject that is no id, or
-  the empty one, is a 401 `General.Unauthorized` on every route — the empty id passed before, as a player of its own.
+  the empty one, is a 401 `General.Unauthorized` on every route that reads the caller — the empty id passed before, as
+  a player of its own.
 - **"Not found" is one answer, and it reveals nothing:** a conversation or an invite that is missing and one that is not
   the caller's answer the same 404 — `Conversation.NotFound` or `Invite.NotFound` — on reads and writes alike. A read
   answered the generic `General.NotFound`, and a write on someone else's conversation `Conversation.NotParticipant`,
