@@ -10,6 +10,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A release page on GitHub for every version:** the main pipeline publishes it after the tag — the version's section of this changelog, the image by digest and the changes since the version before. A version without a section here stops the run before anything is published.
+- **The platform's shared checks hold every project** (`Platform.Shared.Build`, a global package reference): the .NET
+  analyzers as errors, the banned APIs (the clock read directly among them), the reference checks between the layers,
+  the audit of vulnerable packages.
+
+### Changed
+
+- **A request's body is at most 64 KB** (`Platform.Shared.*` **1.28.0**): a larger one is refused with 413
+  `General.PayloadTooLarge` as it is read; a message is at most 2000 characters, so no route of this service needs more.
+- **A caller whose token names no account is refused** (`Platform.Shared.*` **1.29.0**): a subject that is no id, or
+  the empty one, is a 401 `General.Unauthorized` on every route — the empty id passed before, as a player of its own.
+- **"Not found" is one answer, and it reveals nothing:** a conversation or an invite that is missing and one that is not
+  the caller's answer the same 404 — `Conversation.NotFound` or `Invite.NotFound` — on reads and writes alike. A read
+  answered the generic `General.NotFound`, and a write on someone else's conversation `Conversation.NotParticipant`,
+  which told a stranger that the conversation exists. `Conversation.NotParticipant` now names only an invitee who is not
+  in the caller's conversation.
+- **The time is the service's clock** (`TimeProvider`): an invite's deadline, a message's time, a deletion's and a
+  transition's are taken from the registered clock, not read by each entity — a test fixes the time it checks.
+- **The probes are logged at Debug** (`Platform.Shared.*` **1.29.0**): a container's health check asks twice a minute.
+- The messages' length is one constant for the validators, the domain's error and the column; the retry ladder left the
+  settings (`Messaging:Retry`) — this service consumes nothing.
+
+### Fixed
+
+- **An admin reading a conversation that does not exist got an empty feed;** it is a 404 `Conversation.NotFound`, as
+  for a player.
+- **An invite's journal lost a transition:** an invite created and changed before its first save kept only its last
+  transition, and every save asked the database whether its newest one was new. Every transition the save carries is
+  written once, from what the context tracks.
+
+### Dependencies
+
+- Bumped `Platform.Shared.*` to **1.29.0**, past 1.28.0: the caller's id read by the platform (`RequireUserId`), a route
+  closed unless it says otherwise (every route of this service already required a signed-in caller — `RouteAccessTests`
+  holds the open ones to the probes and every admin route to the admin policy), the participants read through the
+  platform's cache (`GetOrSetAsync`; its policy tested on the run's Redis), `xmin` and the audit columns mapped by the
+  platform (the schema is the same — no migration). The tests take the fake clock of
+  `Microsoft.Extensions.TimeProvider.Testing` **10.11.0**.
 
 ## [0.5.0] - 2026-11-21
 
