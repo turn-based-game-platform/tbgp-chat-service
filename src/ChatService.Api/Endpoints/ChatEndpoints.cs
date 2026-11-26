@@ -59,10 +59,10 @@ public static class ChatEndpoints
             : result.ToProblem(http);
     }
 
-    private static async Task<IResult> GetInvite(Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct)
+    private static async Task<IResult> GetInvite(Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new GetInviteQuery(id, userContext.RequireUserId()), ct);
-        return result is null ? Results.NotFound() : Results.Ok(result);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> GetMyInvites(IMediator mediator, IUserContext userContext, CancellationToken ct)
@@ -73,13 +73,13 @@ public static class ChatEndpoints
 
     // A conversation's messages: a cursor feed, newest first — `before` scrolls back, `after` reads what arrived since.
     private static async Task<IResult> GetMessages(
-        Guid id, IMediator mediator, IUserContext userContext, CancellationToken ct,
+        Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct,
         [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
         [FromQuery] string? sort = null)
     {
         var query = new GetMessagesQuery(id, userContext.RequireUserId(), new CursorPageRequest(limit, before, after, sort));
-        var page = await mediator.Send(query, ct);
-        return page is null ? Results.NotFound() : Results.Ok(page);
+        var result = await mediator.Send(query, ct);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> SendMessage(Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
@@ -124,12 +124,12 @@ public static class ChatEndpoints
 
     // The same feed for admin monitoring, deleted messages included and flagged.
     private static async Task<IResult> GetAdminMessages(
-        Guid id, IMediator mediator, CancellationToken ct,
+        Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
         [FromQuery] string? sort = null)
     {
-        var page = await mediator.Send(new GetAdminConversationMessagesQuery(id, new CursorPageRequest(limit, before, after, sort)), ct);
-        return Results.Ok(page);
+        var result = await mediator.Send(new GetAdminConversationMessagesQuery(id, new CursorPageRequest(limit, before, after, sort)), ct);
+        return result.IsSuccess ? Results.Ok(result.Value) : result.ToProblem(http);
     }
 
     private static async Task<IResult> AdminBroadcast(Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)

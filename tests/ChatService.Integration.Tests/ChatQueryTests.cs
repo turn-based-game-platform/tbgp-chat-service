@@ -88,10 +88,9 @@ public sealed class ChatQueryTests
         await db.SaveChangesAsync();
 
         // Bob reads the conversation history.
-        var result = await mediator.Send(new GetMessagesQuery(conversation.Id, bob, new CursorPageRequest(10)));
-        result.Should().NotBeNull();
+        var result = (await mediator.Send(new GetMessagesQuery(conversation.Id, bob, new CursorPageRequest(10)))).Value;
 
-        result!.Items.Select(m => m.Body).Should().BeEquivalentTo("First message", "Second message");
+        result.Items.Select(m => m.Body).Should().BeEquivalentTo("First message", "Second message");
         // Newest first, by id: ids made in the same millisecond are ordered by their random part.
         result.Items.Select(m => m.Id).Should().BeInDescendingOrder();
         result.Items.Should().OnlyContain(m => m.SenderId == alice);
@@ -144,17 +143,17 @@ public sealed class ChatQueryTests
 
         await mediator.Send(new SendMessageCommand(conversation.Id, alice, "keep me"));
         await mediator.Send(new SendMessageCommand(conversation.Id, alice, "delete me"));
-        var before = await mediator.Send(new GetMessagesQuery(conversation.Id, alice, new CursorPageRequest(10)));
-        var target = before!.Items.Single(m => m.Body == "delete me");
+        var before = (await mediator.Send(new GetMessagesQuery(conversation.Id, alice, new CursorPageRequest(10)))).Value;
+        var target = before.Items.Single(m => m.Body == "delete me");
 
         TestLog.Act("the sender deletes one message");
         await mediator.Send(new DeleteMessageCommand(conversation.Id, target.Id, alice));
 
         TestLog.Assert("players no longer see it; admin monitoring still does, flagged deleted");
-        var playerView = await mediator.Send(new GetMessagesQuery(conversation.Id, bob, new CursorPageRequest(10)));
-        playerView!.Items.Should().ContainSingle().Which.Body.Should().Be("keep me");
+        var playerView = (await mediator.Send(new GetMessagesQuery(conversation.Id, bob, new CursorPageRequest(10)))).Value;
+        playerView.Items.Should().ContainSingle().Which.Body.Should().Be("keep me");
 
-        var adminView = await mediator.Send(new GetAdminConversationMessagesQuery(conversation.Id, new CursorPageRequest(10)));
+        var adminView = (await mediator.Send(new GetAdminConversationMessagesQuery(conversation.Id, new CursorPageRequest(10)))).Value;
         adminView.Items.Should().HaveCount(2).And.Contain(m => m.Id == target.Id && m.IsDeleted);
     }
 }

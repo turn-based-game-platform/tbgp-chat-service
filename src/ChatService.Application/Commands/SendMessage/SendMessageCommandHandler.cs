@@ -10,15 +10,11 @@ public sealed class SendMessageCommandHandler(IConversationRepository conversati
 {
     public async Task<Result> Handle(SendMessageCommand cmd, CancellationToken ct)
     {
+        // Missing, or not the sender's: one answer.
         var conversation = await conversationRepo.GetByIdAsync(cmd.ConversationId, ct);
-        if (conversation is null)
+        if (conversation is null || !conversation.HasParticipant(cmd.SenderId))
         {
             return DomainErrors.Conversation.NotFound(cmd.ConversationId);
-        }
-
-        if (!conversation.HasParticipant(cmd.SenderId))
-        {
-            return DomainErrors.Conversation.NotParticipant(cmd.ConversationId, cmd.SenderId);
         }
 
         conversation.SendMessage(cmd.SenderId, cmd.Body, clock.GetUtcNow().UtcDateTime);

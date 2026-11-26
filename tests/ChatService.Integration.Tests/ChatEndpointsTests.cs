@@ -4,6 +4,8 @@ using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Security;
+using Platform.Shared.Testing;
+using TurnBasedGame.ChatService.Domain.Errors;
 
 namespace TurnBasedGame.ChatService.Integration.Tests;
 
@@ -207,6 +209,63 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         var response = await client.PostAsync($"/invites/{inviteId}/cancel", null);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    // ---- Not found: one code for a thing that is missing and for one that is not the caller's ----
+
+    [Test]
+    public async Task AConversation_MissingOrNotTheCallers_ShouldBeOneNotFound_ToPlayersAndAdmins()
+    {
+        var existing = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
+        var missing = Guid.CreateVersion7();
+        using var stranger = AsPlayer(Guid.CreateVersion7());
+        using var admin = AsAdmin(Guid.CreateVersion7());
+
+        var answers = new[]
+        {
+            await stranger.GetAsync($"/conversations/{missing}/messages"),
+            await stranger.GetAsync($"/conversations/{existing}/messages"),
+            await stranger.PostAsJsonAsync($"/conversations/{missing}/messages", new { body = "hi" }),
+            await stranger.PostAsJsonAsync($"/conversations/{existing}/messages", new { body = "hi" }),
+            await admin.GetAsync($"/admin/conversations/{missing}/messages"),
+        };
+
+        (await NotAnswering(answers, DomainErrors.Conversation.NotFoundCode)).ShouldBeNone();
+    }
+
+    [Test]
+    public async Task AnInvite_MissingOrNotTheCallers_ShouldBeOneNotFound()
+    {
+        var inviter = Guid.CreateVersion7();
+        var invitee = Guid.CreateVersion7();
+        var inviteId = await SeedInviteAsync(await SeedConversationAsync(inviter, invitee), inviter, invitee);
+        using var stranger = AsPlayer(Guid.CreateVersion7());
+
+        var answers = new[]
+        {
+            await stranger.GetAsync($"/invites/{Guid.CreateVersion7()}"),
+            await stranger.GetAsync($"/invites/{inviteId}"),
+            await stranger.PostAsync($"/invites/{Guid.CreateVersion7()}/accept", null),
+        };
+
+        (await NotAnswering(answers, DomainErrors.Invite.NotFoundCode)).ShouldBeNone();
+    }
+
+    /// <summary>Each answer that is not a 404 with the code, named by its request.</summary>
+    private static async Task<List<string>> NotAnswering(IEnumerable<HttpResponseMessage> answers, string code)
+    {
+        var wrong = new List<string>();
+        foreach (var answer in answers)
+        {
+            var body = await answer.Content.ReadAsStringAsync();
+            var answered = body.Length > 0 ? JsonElement.Parse(body).GetProperty("errorCode").GetString() : null;
+            if (answer.StatusCode != HttpStatusCode.NotFound || answered != code)
+            {
+                wrong.Add($"{answer.RequestMessage!.Method} {answer.RequestMessage.RequestUri!.AbsolutePath}: {(int)answer.StatusCode} {answered}");
+            }
+        }
+
+        return wrong;
     }
 
     // ---- Admin ----

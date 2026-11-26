@@ -22,15 +22,11 @@ public sealed class CreateInviteCommandHandler(
             return DomainErrors.Invite.SelfInvite();
         }
 
+        // Missing, or not the inviter's: one answer.
         var conversation = await conversationRepo.GetByIdAsync(cmd.ConversationId, ct);
-        if (conversation is null)
+        if (conversation is null || !conversation.HasParticipant(cmd.InviterId))
         {
             return DomainErrors.Conversation.NotFound(cmd.ConversationId);
-        }
-
-        if (!conversation.HasParticipant(cmd.InviterId))
-        {
-            return DomainErrors.Conversation.NotParticipant(cmd.ConversationId, cmd.InviterId);
         }
 
         if (!conversation.HasParticipant(cmd.InviteeId))

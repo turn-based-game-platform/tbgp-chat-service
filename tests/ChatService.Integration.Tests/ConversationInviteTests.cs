@@ -165,10 +165,9 @@ public sealed class ConversationInviteTests
         await db.SaveChangesAsync();
 
         var created = await mediator.Send(new CreateInviteCommand(conversation.Id, alice, bob));
-        var invite = await mediator.Send(new GetInviteQuery(created.Value, alice));
+        var invite = (await mediator.Send(new GetInviteQuery(created.Value, alice))).Value;
 
-        invite.Should().NotBeNull();
-        invite!.Id.Should().Be(created.Value);
+        invite.Id.Should().Be(created.Value);
         invite.InviterId.Should().Be(alice);
         invite.InviteeId.Should().Be(bob);
     }
