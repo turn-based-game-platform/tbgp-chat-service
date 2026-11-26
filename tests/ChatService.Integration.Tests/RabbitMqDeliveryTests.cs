@@ -143,19 +143,11 @@ public sealed class RabbitMqDeliveryTests
 
     private static async Task<MessageSentEvent?> WaitForMessageAsync(Guid conversationId, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            var message = TestMessageConsumer.Received.FirstOrDefault(m => m.ConversationId == conversationId);
-            if (message is not null)
-            {
-                return message;
-            }
-
-            await Task.Delay(200);
-        }
-
-        return null;
+        MessageSentEvent? message = null;
+        await Eventually.TrueAsync(
+            () => (message = TestMessageConsumer.Received.FirstOrDefault(m => m.ConversationId == conversationId)) is not null,
+            timeout);
+        return message;
     }
 }
 
