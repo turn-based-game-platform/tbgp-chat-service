@@ -46,14 +46,32 @@ public sealed class InviteStateMachineTests
     }
 
     [Test]
-    public void Accept_NotInvitee_ShouldFail()
+    public void Accept_ByTheInviter_ShouldFailAsNotTheInvitee()
     {
         var invite = Invite.Create(ConversationId, InviterId, InviteeId, Now);
 
-        var result = invite.Accept(Guid.CreateVersion7(), Now);
+        var result = invite.Accept(InviterId, Now);
 
         result.IsSuccess.Should().BeFalse();
         result.Errors[0].Code.Should().Be("Invite.NotInvitee");
+    }
+
+    [Test]
+    public void AStranger_ShouldFindNoInvite_WhateverItsState()
+    {
+        var stranger = Guid.CreateVersion7();
+        var pending = Invite.Create(ConversationId, InviterId, InviteeId, Now);
+        var accepted = Invite.Create(ConversationId, InviterId, InviteeId, Now);
+        accepted.Accept(InviteeId, Now);
+
+        var answers = new[]
+        {
+            pending.Accept(stranger, Now), pending.Decline(stranger, Now), pending.Cancel(stranger, Now),
+            accepted.Accept(stranger, Now), accepted.Decline(stranger, Now), accepted.Cancel(stranger, Now),
+        };
+
+        answers.Should().OnlyContain(r => !r.IsSuccess && r.Errors[0].Code == "Invite.NotFound");
+        pending.Status.Should().Be(InviteStatus.Pending);
     }
 
     [Test]

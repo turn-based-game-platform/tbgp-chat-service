@@ -246,6 +246,9 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
             await stranger.GetAsync($"/invites/{Guid.CreateVersion7()}"),
             await stranger.GetAsync($"/invites/{inviteId}"),
             await stranger.PostAsync($"/invites/{Guid.CreateVersion7()}/accept", null),
+            await stranger.PostAsync($"/invites/{inviteId}/accept", null),
+            await stranger.PostAsync($"/invites/{inviteId}/decline", null),
+            await stranger.PostAsync($"/invites/{inviteId}/cancel", null),
         };
 
         (await NotAnswering(answers, DomainErrors.Invite.NotFoundCode)).ShouldBeNone();

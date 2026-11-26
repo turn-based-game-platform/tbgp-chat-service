@@ -56,8 +56,16 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
         return new Invite(GuidV7.NewGuid(), conversationId, inviterId, inviteeId, createdAtUtc);
     }
 
+    /// <summary>Whether the player is the invite's inviter or invitee; to anyone else the invite does not exist.</summary>
+    public bool IsParticipant(Guid playerId) => playerId == InviterId || playerId == InviteeId;
+
     public Result Accept(Guid byPlayerId, DateTime nowUtc)
     {
+        if (!IsParticipant(byPlayerId))
+        {
+            return DomainErrors.Invite.NotFound(Id);
+        }
+
         if (Status != InviteStatus.Pending)
         {
             return DomainErrors.Invite.NotPending(Id);
@@ -80,6 +88,11 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
 
     public Result Decline(Guid byPlayerId, DateTime nowUtc)
     {
+        if (!IsParticipant(byPlayerId))
+        {
+            return DomainErrors.Invite.NotFound(Id);
+        }
+
         if (Status != InviteStatus.Pending)
         {
             return DomainErrors.Invite.NotPending(Id);
@@ -97,6 +110,11 @@ public sealed class Invite : AggregateRoot<Guid>, IStatefulEntity, IAuditable
 
     public Result Cancel(Guid byPlayerId, DateTime nowUtc)
     {
+        if (!IsParticipant(byPlayerId))
+        {
+            return DomainErrors.Invite.NotFound(Id);
+        }
+
         if (Status != InviteStatus.Pending)
         {
             return DomainErrors.Invite.NotPending(Id);

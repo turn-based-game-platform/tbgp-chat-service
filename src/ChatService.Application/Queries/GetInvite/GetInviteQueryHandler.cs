@@ -13,9 +13,7 @@ public sealed class GetInviteQueryHandler(IInviteRepository inviteRepo)
     {
         var invite = await inviteRepo.GetByIdAsync(query.InviteId, ct);
 
-        // Only the invite's participants (inviter or invitee) may read it; to anyone else it does not exist.
-        if (invite is null
-            || (invite.InviterId != query.RequestingPlayerId && invite.InviteeId != query.RequestingPlayerId))
+        if (invite is null || !invite.IsParticipant(query.RequestingPlayerId))
         {
             return DomainErrors.Invite.NotFound(query.InviteId);
         }
