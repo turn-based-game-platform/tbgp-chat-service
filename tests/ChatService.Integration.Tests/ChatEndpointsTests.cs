@@ -66,7 +66,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
             .Should().Be(UserContext.UnauthenticatedErrorCode);
     }
 
-    [TestCase("Привет, мир")]
+    [TestCase("Привет, мир")] // Cyrillic on purpose: the database keeps every script — gitleaks:allow
     [TestCase("你好，世界")]
     [TestCase("こんにちは")]
     [TestCase("مرحبا بالعالم")]

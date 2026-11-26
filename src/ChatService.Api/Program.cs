@@ -7,7 +7,6 @@ using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.ChatService.Api.Endpoints;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
-using TurnBasedGame.ChatService.Application;
 using TurnBasedGame.ChatService.Infrastructure;
 using TurnBasedGame.ChatService.Infrastructure.Data;
 
