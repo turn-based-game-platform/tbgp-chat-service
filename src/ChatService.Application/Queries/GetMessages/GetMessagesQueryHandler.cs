@@ -15,25 +15,18 @@ public sealed class GetMessagesQueryHandler(
 {
     public async Task<CursorPage<MessageDto>?> Handle(GetMessagesQuery query, CancellationToken ct)
     {
-        // Conversation participants are immutable, so cache them for the authorization
-        // check instead of loading the aggregate on every message-page read.
-        var key = ConversationCacheKeys.ById(query.ConversationId);
-        var participants = await cache.GetAsync<ConversationParticipants>(key, ct);
-        if (participants is null)
-        {
-            var conversation = await conversationRepo.GetByIdAsync(query.ConversationId, ct);
-            if (conversation is null)
-            {
-                return null; // not found → do not cache
-            }
+        // Conversation participants are immutable, so cache them for the authorization check instead of loading the
+        // aggregate on every message-page read; a conversation that does not exist is not cached.
+        var participants = await cache.GetOrSetAsync<ConversationParticipants?>(
+            ConversationCacheKeys.ById(query.ConversationId),
+            async token => await conversationRepo.GetByIdAsync(query.ConversationId, token) is { } conversation
+                ? new ConversationParticipants(conversation.ParticipantAId, conversation.ParticipantBId)
+                : null,
+            ConversationCacheKeys.Ttl,
+            ct);
 
-            participants = new ConversationParticipants(conversation.ParticipantAId, conversation.ParticipantBId);
-            await cache.SetAsync(key, participants, ConversationCacheKeys.Ttl, ct);
-        }
-
-        // Not a participant → treat as not found (404) so the endpoint does not leak
-        // other players' conversations.
-        if (!participants.HasParticipant(query.RequestingPlayerId))
+        // Not found, or not a participant → null (404), so the endpoint does not leak other players' conversations.
+        if (participants is null || !participants.HasParticipant(query.RequestingPlayerId))
         {
             return null;
         }
