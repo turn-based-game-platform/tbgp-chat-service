@@ -13,29 +13,25 @@ namespace TurnBasedGame.ChatService.Infrastructure.Persistence;
 /// </summary>
 public sealed class InviteStateHistoryWriter : IStateHistoryWriter
 {
-    public async Task WriteTransitionAsync(DbContext context, EntityEntry entry, CancellationToken ct)
+    public Task WriteTransitionAsync(DbContext context, EntityEntry entry, CancellationToken ct)
     {
         if (entry.Entity is not Invite invite)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        // Only the newest transition (the last one recorded in the aggregate) is new.
-        var history = invite.History;
-        if (history.Count == 0)
+        // The aggregate holds only the transitions of this unit of work (its journal is never loaded with it): each one
+        // the context does not track yet is new. The tracker answers, not the database — a second save of the same
+        // context finds them tracked and writes nothing twice.
+        var journal = ((ChatDbContext)context).InviteStatusHistory;
+        foreach (var transition in invite.History)
         {
-            return;
+            if (context.Entry(transition).State == EntityState.Detached)
+            {
+                journal.Add(transition);
+            }
         }
 
-        var latest = history.Last();
-        var db = (ChatDbContext)context;
-
-        // Skip if this transition row is already tracked (idempotency).
-        if (await db.InviteStatusHistory.AnyAsync(h => h.Id == latest.Id, ct))
-        {
-            return;
-        }
-
-        await db.InviteStatusHistory.AddAsync(latest, ct);
+        return Task.CompletedTask;
     }
 }
