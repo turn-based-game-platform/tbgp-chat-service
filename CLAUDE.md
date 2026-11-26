@@ -20,7 +20,7 @@ P2P 1:1 messaging between players. Manages conversations, messages, and an invit
 - **MediatR as event bus** — `INotification` must not be used
 - **Data Annotations for EF mapping** — use `IEntityTypeConfiguration<T>` exclusively
 - **Custom IUnitOfWork** — `DbContext.SaveChangesAsync()` is the unit of work
-- **Custom RowVersion** — use PostgreSQL `xmin` (`builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken()`)
+- **Custom RowVersion** — PostgreSQL's `xmin`, which the platform maps on every aggregate root itself (`PlatformMapping`, with the bound of the audit columns); no configuration repeats it
 - **Magic strings** — all identifiers (cache keys, error codes) must be type-safe constants/factories
 - **Direct `IPublishEndpoint` in command handlers** — events go through the platform `DomainEventDispatcherInterceptor` → Outbox. Aggregates raise `IDomainEvent`s; `ChatDomainEventMapper` maps them to `IntegrationEvent`s (envelope filled by the interceptor)
 - **`IQueryable<T>` from repositories** — return `Task<T?>` or `Task<List<T>>`
