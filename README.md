@@ -27,7 +27,7 @@ Clean Architecture / DDD / CQRS — four layers:
 |---|---|---|
 | **Domain** | `TurnBasedGame.ChatService.Domain` | `Conversation` aggregate, `Message` entity, `Invite` state machine, domain errors, repository interfaces |
 | **Application** | `TurnBasedGame.ChatService.Application` | Commands, Queries, DTOs, FluentValidation validators, MediatR pipeline |
-| **Infrastructure** | `TurnBasedGame.ChatService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations, MassTransit/RabbitMQ producers, Outbox interceptor |
+| **Infrastructure** | `TurnBasedGame.ChatService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations, the mapping of domain events to integration events (the platform's interceptor writes them to the outbox) |
 | **Api** | `TurnBasedGame.ChatService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
 
 ## Endpoints
@@ -53,7 +53,7 @@ Clean Architecture / DDD / CQRS — four layers:
 
 ## Settings
 
-`appsettings.json` holds only the service's behaviour — the log levels, the retry ladder of the bus, the token audience, the console log — and is the same everywhere. A deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment variables. A missing or invalid value stops the start, naming the key.
+`appsettings.json` holds only the service's behaviour — the log levels, the token audience, the console log — and is the same everywhere. A deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment variables. A missing or invalid value stops the start, naming the key.
 
 | Key | What |
 |---|---|
@@ -72,7 +72,7 @@ Clean Architecture / DDD / CQRS — four layers:
 - **RabbitMQ/Outbox:** domain events are captured by an EF Core `SaveChangesInterceptor`, serialized into an Outbox table, and published to RabbitMQ via MassTransit — ensuring at-least-once delivery.
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.
-- **`IAuditable`** on all entities — `CreatedAtUtc`/`UpdatedAtUtc` set automatically by `SaveChangesInterceptor`.
+- **`IAuditable`** on the aggregates — `CreatedAtUtc`/`UpdatedAtUtc` stamped by the platform's interceptor from the service's clock.
 - **P2P 1:1 only** today — group chats come in release 0.6.0, the game lobby replacing the invite in 0.7.0.
 
 ## Build & Test
