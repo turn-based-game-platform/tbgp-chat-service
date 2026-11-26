@@ -11,6 +11,7 @@ namespace TurnBasedGame.ChatService.Application.Commands.CreateInvite;
 public sealed class CreateInviteCommandHandler(
     IConversationRepository conversationRepo,
     IInviteRepository inviteRepo,
+    TimeProvider clock,
     ILogger<CreateInviteCommandHandler> logger)
     : IRequestHandler<CreateInviteCommand, Result<Guid>>
 {
@@ -41,21 +42,22 @@ public sealed class CreateInviteCommandHandler(
         // wait for the first and find it; the partial unique index stays the guarantee.
         await inviteRepo.LockInvitesAsync(cmd.ConversationId, ct);
 
+        var now = clock.GetUtcNow().UtcDateTime;
         var pendingInvite = await inviteRepo.GetPendingByConversationAsync(cmd.ConversationId, ct);
         if (pendingInvite is not null)
         {
-            if (!pendingInvite.HasExpired)
+            if (!pendingInvite.HasExpiredAt(now))
             {
                 return DomainErrors.Invite.AlreadyPending(cmd.ConversationId);
             }
 
             // Expiry is lazy, so an expired invite is still pending until something touches it: closed here (its
             // expiry goes out as an event), it gives way to the new one in the same transaction.
-            pendingInvite.Expire();
+            pendingInvite.Expire(now);
             ChatLog.InviteExpired(logger, pendingInvite.Id, pendingInvite.ConversationId);
         }
 
-        var invite = Invite.Create(cmd.ConversationId, cmd.InviterId, cmd.InviteeId);
+        var invite = Invite.Create(cmd.ConversationId, cmd.InviterId, cmd.InviteeId, now);
         await inviteRepo.AddAsync(invite, ct);
         ChatLog.InviteCreated(logger, invite.Id, invite.ConversationId, invite.InviteeId);
         return Result<Guid>.Success(invite.Id);

@@ -108,13 +108,13 @@ public sealed class ChatListTests : ChatWebAppTestBase
         // autovacuum keeps them.
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-        var conversations = Enumerable.Range(0, 200).Select(_ => Conversation.Create(Guid.CreateVersion7(), Guid.CreateVersion7())).ToList();
+        var conversations = Enumerable.Range(0, 200).Select(_ => Conversation.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), DateTime.UtcNow)).ToList();
         db.Conversations.AddRange(conversations);
         foreach (var conversation in conversations)
         {
             for (var i = 0; i < 12; i++)
             {
-                db.Messages.Add(Message.Create(conversation.Id, conversation.ParticipantAId, $"message {i}"));
+                db.Messages.Add(Message.Create(conversation.Id, conversation.ParticipantAId, $"message {i}", DateTime.UtcNow));
             }
         }
 
@@ -122,10 +122,10 @@ public sealed class ChatListTests : ChatWebAppTestBase
         for (var i = 0; i < 2000; i++)
         {
             var invitee = players[(i + 1) % players.Count];
-            var invite = Invite.Create(Guid.CreateVersion7(), players[i % players.Count], invitee);
+            var invite = Invite.Create(Guid.CreateVersion7(), players[i % players.Count], invitee, DateTime.UtcNow);
             if (i % 10 != 0)
             {
-                invite.Decline(invitee);
+                invite.Decline(invitee, DateTime.UtcNow);
             }
 
             db.Invites.Add(invite);

@@ -5,7 +5,7 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.DeleteMessage;
 
-public sealed class DeleteMessageCommandHandler(IConversationRepository conversationRepo)
+public sealed class DeleteMessageCommandHandler(IConversationRepository conversationRepo, TimeProvider clock)
     : IRequestHandler<DeleteMessageCommand, Result>
 {
     public async Task<Result> Handle(DeleteMessageCommand cmd, CancellationToken ct)
@@ -22,6 +22,6 @@ public sealed class DeleteMessageCommandHandler(IConversationRepository conversa
             return DomainErrors.Conversation.NotParticipant(cmd.ConversationId, cmd.RequesterId);
         }
 
-        return conversation.DeleteMessage(cmd.MessageId, cmd.RequesterId);
+        return conversation.DeleteMessage(cmd.MessageId, cmd.RequesterId, clock.GetUtcNow().UtcDateTime);
     }
 }

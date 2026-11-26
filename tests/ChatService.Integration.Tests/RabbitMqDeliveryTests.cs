@@ -99,7 +99,7 @@ public sealed class RabbitMqDeliveryTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -124,7 +124,7 @@ public sealed class RabbitMqDeliveryTests
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
         var alice = Guid.CreateVersion7();
-        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7(), DateTime.UtcNow);
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 

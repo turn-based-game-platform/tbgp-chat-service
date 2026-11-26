@@ -7,7 +7,8 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.CancelInvite;
 
-public sealed class CancelInviteCommandHandler(IInviteRepository inviteRepo, ILogger<CancelInviteCommandHandler> logger)
+public sealed class CancelInviteCommandHandler(
+    IInviteRepository inviteRepo, TimeProvider clock, ILogger<CancelInviteCommandHandler> logger)
     : IRequestHandler<CancelInviteCommand, Result>
 {
     public async Task<Result> Handle(CancelInviteCommand cmd, CancellationToken ct)
@@ -18,7 +19,7 @@ public sealed class CancelInviteCommandHandler(IInviteRepository inviteRepo, ILo
             return DomainErrors.Invite.NotFound(cmd.InviteId);
         }
 
-        var result = invite.Cancel(cmd.PlayerId);
+        var result = invite.Cancel(cmd.PlayerId, clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             ChatLog.InviteCancelled(logger, invite.Id, invite.ConversationId);

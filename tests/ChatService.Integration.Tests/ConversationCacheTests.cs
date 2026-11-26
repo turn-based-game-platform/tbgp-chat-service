@@ -20,7 +20,7 @@ public sealed class ConversationCacheTests
     public async Task GetMessages_second_read_reuses_cached_participants()
     {
         var alice = Guid.CreateVersion7();
-        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7(), DateTime.UtcNow);
         var convRepo = new CountingConversationRepository(conversation);
         var handler = new GetMessagesQueryHandler(new EmptyMessageRepository(), convRepo, new InMemoryPlatformCache());
 
@@ -34,7 +34,7 @@ public sealed class ConversationCacheTests
     public async Task GetMessages_non_participant_gets_null_even_when_cached()
     {
         var alice = Guid.CreateVersion7();
-        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7(), DateTime.UtcNow);
         var handler = new GetMessagesQueryHandler(
             new EmptyMessageRepository(), new CountingConversationRepository(conversation), new InMemoryPlatformCache());
 

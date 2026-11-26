@@ -18,21 +18,21 @@ public sealed class Message : Entity<Guid>, ISoftDeletable
 
     private Message() { }
 
-    private Message(Guid id, Guid conversationId, Guid? senderId, string body) : base(id)
+    private Message(Guid id, Guid conversationId, Guid? senderId, string body, DateTime sentAtUtc) : base(id)
     {
         ConversationId = conversationId;
         SenderId = senderId;
         Body = body;
-        SentAtUtc = DateTime.UtcNow;
+        SentAtUtc = sentAtUtc;
     }
 
-    public static Message Create(Guid conversationId, Guid? senderId, string body)
+    public static Message Create(Guid conversationId, Guid? senderId, string body, DateTime sentAtUtc)
     {
-        return new Message(GuidV7.NewGuid(), conversationId, senderId, body);
+        return new Message(GuidV7.NewGuid(), conversationId, senderId, body, sentAtUtc);
     }
 
     /// <summary>Soft-deletes the message (idempotent). The global query filter then hides it.</summary>
-    public void MarkDeleted()
+    public void MarkDeleted(DateTime deletedAtUtc)
     {
         if (IsDeleted)
         {
@@ -40,6 +40,6 @@ public sealed class Message : Entity<Guid>, ISoftDeletable
         }
 
         IsDeleted = true;
-        DeletedAtUtc = DateTime.UtcNow;
+        DeletedAtUtc = deletedAtUtc;
     }
 }

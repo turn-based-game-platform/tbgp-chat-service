@@ -5,8 +5,7 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.SendMessage;
 
-public sealed class SendMessageCommandHandler(
-    IConversationRepository conversationRepo)
+public sealed class SendMessageCommandHandler(IConversationRepository conversationRepo, TimeProvider clock)
     : IRequestHandler<SendMessageCommand, Result>
 {
     public async Task<Result> Handle(SendMessageCommand cmd, CancellationToken ct)
@@ -22,7 +21,7 @@ public sealed class SendMessageCommandHandler(
             return DomainErrors.Conversation.NotParticipant(cmd.ConversationId, cmd.SenderId);
         }
 
-        conversation.SendMessage(cmd.SenderId, cmd.Body);
+        conversation.SendMessage(cmd.SenderId, cmd.Body, clock.GetUtcNow().UtcDateTime);
         return Result.Success();
     }
 }

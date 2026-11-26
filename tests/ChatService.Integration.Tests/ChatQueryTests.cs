@@ -78,7 +78,7 @@ public sealed class ChatQueryTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await conversationRepo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -111,8 +111,8 @@ public sealed class ChatQueryTests
         var bob = Guid.CreateVersion7();
         var carol = Guid.CreateVersion7();
 
-        var ab = Conversation.Create(alice, bob);
-        var ac = Conversation.Create(alice, carol);
+        var ab = Conversation.Create(alice, bob, DateTime.UtcNow);
+        var ac = Conversation.Create(alice, carol, DateTime.UtcNow);
         await conversationRepo.AddAsync(ab, CancellationToken.None);
         await conversationRepo.AddAsync(ac, CancellationToken.None);
         await db.SaveChangesAsync();
@@ -138,7 +138,7 @@ public sealed class ChatQueryTests
 
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await conversationRepo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
