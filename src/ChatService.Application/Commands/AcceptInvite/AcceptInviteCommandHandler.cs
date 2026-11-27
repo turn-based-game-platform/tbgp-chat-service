@@ -7,7 +7,8 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.AcceptInvite;
 
-public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo, ILogger<AcceptInviteCommandHandler> logger)
+public sealed class AcceptInviteCommandHandler(
+    IInviteRepository inviteRepo, TimeProvider clock, ILogger<AcceptInviteCommandHandler> logger)
     : IRequestHandler<AcceptInviteCommand, Result>
 {
     public async Task<Result> Handle(AcceptInviteCommand cmd, CancellationToken ct)
@@ -18,7 +19,7 @@ public sealed class AcceptInviteCommandHandler(IInviteRepository inviteRepo, ILo
             return DomainErrors.Invite.NotFound(cmd.InviteId);
         }
 
-        var result = invite.Accept(cmd.PlayerId);
+        var result = invite.Accept(cmd.PlayerId, clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             ChatLog.InviteAccepted(logger, invite.Id, invite.ConversationId);

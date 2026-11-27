@@ -1,4 +1,3 @@
-using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 
@@ -16,7 +15,7 @@ public sealed class SettingsTests
     {
         var settings = Path.Combine(TestContext.CurrentContext.TestDirectory, "appsettings.json");
 
-        SettingsChecks.EnvironmentKeysIn(settings, "Logging", "AllowedHosts", "Messaging", "Auth:Audience", "Serilog:WriteTo:Console")
-            .Should().BeEmpty();
+        SettingsChecks.EnvironmentKeysIn(settings, "Logging", "AllowedHosts", "Auth:Audience", "Serilog:WriteTo:Console")
+            .ShouldBeNone();
     }
 }

@@ -25,21 +25,21 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
 
     private Conversation() { }
 
-    private Conversation(Guid id, Guid participantAId, Guid participantBId) : base(id)
+    private Conversation(Guid id, Guid participantAId, Guid participantBId, DateTime createdAtUtc) : base(id)
     {
         ParticipantAId = participantAId;
         ParticipantBId = participantBId;
-        CreatedAtUtc = DateTime.UtcNow;
+        CreatedAtUtc = createdAtUtc;
     }
 
     /// <summary>
     /// A conversation of two. Its seats are symmetric, so the pair is stored in one order (<see cref="OrderPair"/>):
     /// the unique index on it then holds one conversation per pair, whichever player started it.
     /// </summary>
-    public static Conversation Create(Guid participantAId, Guid participantBId)
+    public static Conversation Create(Guid participantAId, Guid participantBId, DateTime createdAtUtc)
     {
         var (first, second) = OrderPair(participantAId, participantBId);
-        return new Conversation(GuidV7.NewGuid(), first, second);
+        return new Conversation(GuidV7.NewGuid(), first, second, createdAtUtc);
     }
 
     /// <summary>The pair in the order a conversation stores it — the smaller id first; the lookup by pair uses it too.</summary>
@@ -66,9 +66,9 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
         return null;
     }
 
-    public Message SendMessage(Guid? senderId, string body)
+    public Message SendMessage(Guid? senderId, string body, DateTime sentAtUtc)
     {
-        var message = Message.Create(Id, senderId, body);
+        var message = Message.Create(Id, senderId, body, sentAtUtc);
         _messages.Add(message);
 
         if (senderId is not null)
@@ -91,7 +91,7 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
     /// Idempotent: deleting an already-deleted message succeeds as a no-op. The caller
     /// must load the conversation with the target message included.
     /// </summary>
-    public Result DeleteMessage(Guid messageId, Guid requesterId)
+    public Result DeleteMessage(Guid messageId, Guid requesterId, DateTime deletedAtUtc)
     {
         var message = _messages.SingleOrDefault(m => m.Id == messageId);
         if (message is null)
@@ -104,13 +104,13 @@ public sealed class Conversation : AggregateRoot<Guid>, IAuditable
             return DomainErrors.Message.NotSender(messageId);
         }
 
-        message.MarkDeleted();
+        message.MarkDeleted(deletedAtUtc);
         return Result.Success();
     }
 
-    public Message SendSystemMessage(string body, Guid? issuedByAdminId = null)
+    public Message SendSystemMessage(string body, DateTime sentAtUtc, Guid? issuedByAdminId = null)
     {
-        var message = Message.Create(Id, null, body);
+        var message = Message.Create(Id, null, body, sentAtUtc);
         _messages.Add(message);
 
         if (issuedByAdminId is not null)

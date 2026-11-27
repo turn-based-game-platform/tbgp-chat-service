@@ -6,12 +6,17 @@ public static class DomainErrors
 {
     public static class Conversation
     {
+        public const string NotFoundCode = "Conversation.NotFound";
+
+        /// <summary>
+        /// The conversation is missing — or is not the caller's: the same answer, so a caller learns nothing of the
+        /// conversations of others, not even that one exists.
+        /// </summary>
         public static Error NotFound(Guid conversationId) =>
-            new("Conversation.NotFound", $"Conversation '{conversationId}' was not found.",
+            new(NotFoundCode, $"Conversation '{conversationId}' was not found.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId }, DomainErrorKind.NotFound);
 
-        // Deliberately NotFound (404), not Forbidden (403): we never reveal that a conversation the
-        // caller is not part of exists (anti-enumeration of other players' conversations).
+        /// <summary>The player a participant names (an invitee) is not in the conversation, which the caller is.</summary>
         public static Error NotParticipant(Guid conversationId, Guid playerId) =>
             new("Conversation.NotParticipant", $"Player '{playerId}' is not a participant of conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId, ["playerId"] = playerId }, DomainErrorKind.NotFound);
@@ -31,8 +36,9 @@ public static class DomainErrors
             new("Message.BodyEmpty", "Message body cannot be empty.", kind: DomainErrorKind.Validation);
 
         public static Error BodyTooLong(int length) =>
-            new("Message.BodyTooLong", $"Message body is too long ({length} chars, max 2000).",
-                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = 2000 }, DomainErrorKind.Validation);
+            new("Message.BodyTooLong", $"Message body is too long ({length} chars, max {Entities.Message.MaxBodyLength}).",
+                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.Message.MaxBodyLength },
+                DomainErrorKind.Validation);
 
         public static Error NotFound(Guid messageId) =>
             new(NotFoundCode, $"Message '{messageId}' was not found.",
@@ -45,8 +51,11 @@ public static class DomainErrors
 
     public static class Invite
     {
+        public const string NotFoundCode = "Invite.NotFound";
+
+        /// <summary>The invite is missing — or is not the caller's: the same answer.</summary>
         public static Error NotFound(Guid inviteId) =>
-            new("Invite.NotFound", $"Invite '{inviteId}' was not found.",
+            new(NotFoundCode, $"Invite '{inviteId}' was not found.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.NotFound);
 
         public static Error NotPending(Guid inviteId) =>

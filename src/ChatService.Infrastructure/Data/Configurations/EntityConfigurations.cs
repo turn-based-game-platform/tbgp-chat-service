@@ -22,11 +22,8 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         builder.HasIndex(x => new { x.ParticipantAId, x.ParticipantBId }, PairIndex).HasDatabaseName(PairIndex).IsUnique();
         builder.HasIndex(x => x.ParticipantBId);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
-        builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
         builder.HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
-        builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
     }
 }
 
@@ -40,12 +37,10 @@ public sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.ToTable("messages");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.ConversationId).IsRequired().HasColumnName("conversation_id");
-        builder.Property(x => x.SenderId).HasColumnName("sender_id");
-        builder.Property(x => x.Body).IsRequired().HasMaxLength(2000);
+        builder.Property(x => x.ConversationId).IsRequired();
+        builder.Property(x => x.Body).IsRequired().HasMaxLength(Message.MaxBodyLength);
         builder.Property(x => x.SentAtUtc).IsRequired();
-        builder.Property(x => x.IsDeleted).IsRequired().HasColumnName("is_deleted");
-        builder.Property(x => x.DeletedAtUtc).HasColumnName("deleted_at_utc");
+        builder.Property(x => x.IsDeleted).IsRequired();
         // The feed reads a conversation's messages by id (a UUIDv7 — the order they were sent), so one index serves it
         // both ways and from any cursor; players' reads and admin monitoring share it (deleted messages are few).
         builder.HasIndex(x => new { x.ConversationId, x.Id }, FeedIndex).HasDatabaseName(FeedIndex);
@@ -83,9 +78,7 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.RespondedAtUtc);
-        builder.Property(x => x.CreatedBy).HasMaxLength(100);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedBy).HasMaxLength(100);
         // One pending invite per conversation, held by the database on every path; it is also the lookup of the pending
         // one.
         builder.HasIndex(x => x.ConversationId, OnePendingIndex).HasDatabaseName(OnePendingIndex).IsUnique().HasFilter(Pending);
@@ -94,7 +87,6 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.HasIndex(x => x.InviterId, PendingByInviterIndex).HasDatabaseName(PendingByInviterIndex).HasFilter(Pending);
         builder.HasIndex(x => x.InviteeId, PendingByInviteeIndex).HasDatabaseName(PendingByInviteeIndex).HasFilter(Pending);
         builder.Ignore(x => x.History);
-        builder.Property<uint>("xmin").IsRowVersion().IsConcurrencyToken();
     }
 }
 

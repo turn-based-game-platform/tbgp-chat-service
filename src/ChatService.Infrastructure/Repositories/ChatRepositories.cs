@@ -54,7 +54,7 @@ public sealed class MessageRepository(ChatDbContext context) : IMessageRepositor
             .ToCursorPageAsync(ChatListQueries.Messages, page, ct);
 }
 
-public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
+public sealed class InviteRepository(ChatDbContext context, TimeProvider clock) : IInviteRepository
 {
     public async Task<Invite?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => await context.Invites.FindAsync([id], ct);
@@ -67,7 +67,7 @@ public sealed class InviteRepository(ChatDbContext context) : IInviteRepository
         => context.Database.LockForTransactionAsync($"chat:invites:{conversationId}", ct);
 
     public async Task<List<Invite>> GetActiveByPlayerIdAsync(Guid playerId, int limit, CancellationToken ct = default)
-        => await ChatListQueries.ActiveInvites(context, playerId, DateTime.UtcNow, limit).ToListAsync(ct);
+        => await ChatListQueries.ActiveInvites(context, playerId, clock.GetUtcNow().UtcDateTime, limit).ToListAsync(ct);
 
     public async Task AddAsync(Invite invite, CancellationToken ct = default)
         => await context.Invites.AddAsync(invite, ct);

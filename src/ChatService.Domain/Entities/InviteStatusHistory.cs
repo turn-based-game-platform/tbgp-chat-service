@@ -13,17 +13,20 @@ public sealed class InviteStatusHistory : Entity<Guid>
 
     private InviteStatusHistory() { }
 
-    private InviteStatusHistory(Guid id, Guid inviteId, InviteStatus? fromStatus, InviteStatus toStatus, Guid? transitionedBy) : base(id)
+    private InviteStatusHistory(
+        Guid id, Guid inviteId, InviteStatus? fromStatus, InviteStatus toStatus, Guid? transitionedBy, DateTime transitionedAtUtc)
+        : base(id)
     {
         InviteId = inviteId;
         FromStatus = fromStatus;
         ToStatus = toStatus;
-        TransitionedAtUtc = DateTime.UtcNow;
+        TransitionedAtUtc = transitionedAtUtc;
         TransitionedBy = transitionedBy;
     }
 
-    public static InviteStatusHistory Record(Guid inviteId, InviteStatus? fromStatus, InviteStatus toStatus, Guid? transitionedBy)
+    public static InviteStatusHistory Record(
+        Guid inviteId, InviteStatus? fromStatus, InviteStatus toStatus, Guid? transitionedBy, DateTime transitionedAtUtc)
     {
-        return new InviteStatusHistory(GuidV7.NewGuid(), inviteId, fromStatus, toStatus, transitionedBy);
+        return new InviteStatusHistory(GuidV7.NewGuid(), inviteId, fromStatus, toStatus, transitionedBy, transitionedAtUtc);
     }
 }

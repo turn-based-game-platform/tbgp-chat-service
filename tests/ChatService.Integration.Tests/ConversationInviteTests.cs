@@ -118,7 +118,7 @@ public sealed class ConversationInviteTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await conversationRepo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -139,7 +139,7 @@ public sealed class ConversationInviteTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await conversationRepo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -160,15 +160,14 @@ public sealed class ConversationInviteTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await conversationRepo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
         var created = await mediator.Send(new CreateInviteCommand(conversation.Id, alice, bob));
-        var invite = await mediator.Send(new GetInviteQuery(created.Value, alice));
+        var invite = (await mediator.Send(new GetInviteQuery(created.Value, alice))).Value;
 
-        invite.Should().NotBeNull();
-        invite!.Id.Should().Be(created.Value);
+        invite.Id.Should().Be(created.Value);
         invite.InviterId.Should().Be(alice);
         invite.InviteeId.Should().Be(bob);
     }
@@ -186,8 +185,8 @@ public sealed class ConversationInviteTests
         var bob = Guid.CreateVersion7();
         var carol = Guid.CreateVersion7();
 
-        var ab = Conversation.Create(alice, bob);
-        var ac = Conversation.Create(alice, carol);
+        var ab = Conversation.Create(alice, bob, DateTime.UtcNow);
+        var ac = Conversation.Create(alice, carol, DateTime.UtcNow);
         await conversationRepo.AddAsync(ab, CancellationToken.None);
         await conversationRepo.AddAsync(ac, CancellationToken.None);
         await db.SaveChangesAsync();

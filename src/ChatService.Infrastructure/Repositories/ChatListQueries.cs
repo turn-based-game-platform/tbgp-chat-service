@@ -7,7 +7,7 @@ using TurnBasedGame.ChatService.Infrastructure.Data;
 namespace TurnBasedGame.ChatService.Infrastructure.Repositories;
 
 /// <summary>
-/// The chat lists' queries, each served by an index (<c>lists.en.md</c>) — built here so that the repositories run
+/// The chat lists' queries, each served by an index — built here so that the repositories run
 /// them and the list test checks the very same SQL.
 /// </summary>
 public static class ChatListQueries

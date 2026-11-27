@@ -61,7 +61,7 @@ public abstract class ChatWebAppTestBase
         var repo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
 
-        var conversation = Conversation.Create(participantA, participantB);
+        var conversation = Conversation.Create(participantA, participantB, DateTime.UtcNow);
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
         return conversation.Id;
@@ -72,7 +72,7 @@ public abstract class ChatWebAppTestBase
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
 
-        var message = Message.Create(conversationId, senderId, body);
+        var message = Message.Create(conversationId, senderId, body, DateTime.UtcNow);
         db.Messages.Add(message);
         await db.SaveChangesAsync();
         return message.Id;
