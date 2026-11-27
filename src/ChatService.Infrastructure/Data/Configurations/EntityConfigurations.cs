@@ -87,6 +87,10 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.HasIndex(x => x.InviterId, PendingByInviterIndex).HasDatabaseName(PendingByInviterIndex).HasFilter(Pending);
         builder.HasIndex(x => x.InviteeId, PendingByInviteeIndex).HasDatabaseName(PendingByInviteeIndex).HasFilter(Pending);
         builder.Ignore(x => x.History);
+
+        // An invite belongs to a conversation of this database: the database refuses one of no conversation. A conversation
+        // is never deleted, so nothing cascades.
+        builder.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -103,5 +107,9 @@ public sealed class InviteStatusHistoryConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.TransitionedAtUtc).IsRequired();
         builder.Property(x => x.TransitionedBy);
         builder.HasIndex(x => x.InviteId);
+
+        // The journal is mapped apart from its invite (no navigation), yet held to it by the database: an entry of no
+        // invite is refused. Journals are only appended to, so nothing cascades.
+        builder.HasOne<Invite>().WithMany().HasForeignKey(x => x.InviteId).OnDelete(DeleteBehavior.Restrict);
     }
 }

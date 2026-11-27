@@ -18,8 +18,9 @@ public sealed class InviteHistoryTests : ChatWebAppTestBase
     [Test]
     public async Task EveryTransitionOfOneSave_ShouldBeJournalled_Once()
     {
+        var inviter = Guid.CreateVersion7();
         var invitee = Guid.CreateVersion7();
-        var invite = Invite.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), invitee, DateTime.UtcNow);
+        var invite = Invite.Create(await SeedConversationAsync(inviter, invitee), inviter, invitee, DateTime.UtcNow);
         invite.Decline(invitee, DateTime.UtcNow);
 
         TestLog.Act("an invite created and declined is saved, then saved again");

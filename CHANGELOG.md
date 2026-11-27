@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The database holds an invite to its conversation and an invite's history to its invite** (foreign keys): a row
+  of neither was refused only by the code that wrote it. The schema's one migration is made anew.
+
 ### Dependencies
 
 - Bumped `Platform.Shared.*` to **1.32.0**, past 1.31.0, whose new package (a backend-for-frontend's) this service does
