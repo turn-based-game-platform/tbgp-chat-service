@@ -7,7 +7,8 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.DeclineInvite;
 
-public sealed class DeclineInviteCommandHandler(IInviteRepository inviteRepo, ILogger<DeclineInviteCommandHandler> logger)
+public sealed class DeclineInviteCommandHandler(
+    IInviteRepository inviteRepo, TimeProvider clock, ILogger<DeclineInviteCommandHandler> logger)
     : IRequestHandler<DeclineInviteCommand, Result>
 {
     public async Task<Result> Handle(DeclineInviteCommand cmd, CancellationToken ct)
@@ -18,7 +19,7 @@ public sealed class DeclineInviteCommandHandler(IInviteRepository inviteRepo, IL
             return DomainErrors.Invite.NotFound(cmd.InviteId);
         }
 
-        var result = invite.Decline(cmd.PlayerId);
+        var result = invite.Decline(cmd.PlayerId, clock.GetUtcNow().UtcDateTime);
         if (result.IsSuccess)
         {
             ChatLog.InviteDeclined(logger, invite.Id, invite.ConversationId);

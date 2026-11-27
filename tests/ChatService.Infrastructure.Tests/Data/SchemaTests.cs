@@ -1,4 +1,3 @@
-using FluentAssertions;
 using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.ChatService.Domain.Entities;
@@ -13,6 +12,6 @@ public sealed class SchemaTests
     {
         using var context = new ChatDbContextFactory().CreateDbContext([]);
 
-        SchemaChecks.ShadowProperties(context.Model, typeof(Conversation).Assembly).Should().BeEmpty();
+        SchemaChecks.ShadowProperties(context.Model, typeof(Conversation).Assembly).ShouldBeNone();
     }
 }

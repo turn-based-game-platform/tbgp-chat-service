@@ -9,6 +9,7 @@ namespace TurnBasedGame.ChatService.Application.Commands.AdminBroadcast;
 
 public sealed class AdminBroadcastCommandHandler(
     IConversationRepository conversationRepo,
+    TimeProvider clock,
     ILogger<AdminBroadcastCommandHandler> logger)
     : IRequestHandler<AdminBroadcastCommand, Result>
 {
@@ -20,7 +21,7 @@ public sealed class AdminBroadcastCommandHandler(
             return DomainErrors.Conversation.NotFound(cmd.ConversationId);
         }
 
-        conversation.SendSystemMessage(cmd.Body, cmd.AdminId);
+        conversation.SendSystemMessage(cmd.Body, clock.GetUtcNow().UtcDateTime, cmd.AdminId);
         ChatLog.AdminBroadcastSent(logger, conversation.Id);
         return Result.Success();
     }

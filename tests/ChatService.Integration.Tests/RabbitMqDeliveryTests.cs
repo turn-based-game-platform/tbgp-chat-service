@@ -99,7 +99,7 @@ public sealed class RabbitMqDeliveryTests
         var alice = Guid.CreateVersion7();
         var bob = Guid.CreateVersion7();
 
-        var conversation = Conversation.Create(alice, bob);
+        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -124,7 +124,7 @@ public sealed class RabbitMqDeliveryTests
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
         var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
         var alice = Guid.CreateVersion7();
-        var conversation = Conversation.Create(alice, Guid.CreateVersion7());
+        var conversation = Conversation.Create(alice, Guid.CreateVersion7(), DateTime.UtcNow);
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
@@ -143,19 +143,11 @@ public sealed class RabbitMqDeliveryTests
 
     private static async Task<MessageSentEvent?> WaitForMessageAsync(Guid conversationId, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            var message = TestMessageConsumer.Received.FirstOrDefault(m => m.ConversationId == conversationId);
-            if (message is not null)
-            {
-                return message;
-            }
-
-            await Task.Delay(200);
-        }
-
-        return null;
+        MessageSentEvent? message = null;
+        await Eventually.TrueAsync(
+            () => (message = TestMessageConsumer.Received.FirstOrDefault(m => m.ConversationId == conversationId)) is not null,
+            timeout);
+        return message;
     }
 }
 

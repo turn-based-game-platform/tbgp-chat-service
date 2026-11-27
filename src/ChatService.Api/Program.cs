@@ -7,7 +7,6 @@ using Platform.Shared.Web;
 using Serilog;
 using TurnBasedGame.ChatService.Api.Endpoints;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
-using TurnBasedGame.ChatService.Application;
 using TurnBasedGame.ChatService.Infrastructure;
 using TurnBasedGame.ChatService.Infrastructure.Data;
 
@@ -71,7 +70,7 @@ try
     app.MapChatEndpoints();
     app.MapPlatformVersion("chat-service");
 
-    // Apply EF Core migrations with a PostgreSQL advisory lock (blueprint §8.5).
+    // Apply EF Core migrations under a PostgreSQL advisory lock, so instances starting together never migrate at once.
     app.ApplyMigrations<ChatDbContext>();
 
     app.Run();

@@ -6,7 +6,7 @@ using TurnBasedGame.ChatService.Domain.Repositories;
 
 namespace TurnBasedGame.ChatService.Application.Commands.StartConversation;
 
-public sealed class StartConversationCommandHandler(IConversationRepository conversationRepo)
+public sealed class StartConversationCommandHandler(IConversationRepository conversationRepo, TimeProvider clock)
     : IRequestHandler<StartConversationCommand, Result<Guid>>
 {
     public async Task<Result<Guid>> Handle(StartConversationCommand cmd, CancellationToken ct)
@@ -26,7 +26,7 @@ public sealed class StartConversationCommandHandler(IConversationRepository conv
             return Result<Guid>.Success(existing.Id);
         }
 
-        var conversation = Conversation.Create(cmd.InitiatorId, cmd.OtherPlayerId);
+        var conversation = Conversation.Create(cmd.InitiatorId, cmd.OtherPlayerId, clock.GetUtcNow().UtcDateTime);
         await conversationRepo.AddAsync(conversation, ct);
         return Result<Guid>.Success(conversation.Id);
     }

@@ -70,7 +70,7 @@ public sealed class ConcurrencyTests
             var db = seedScope.ServiceProvider.GetRequiredService<ChatDbContext>();
             var mediator = seedScope.ServiceProvider.GetRequiredService<IMediator>();
 
-            var conversation = Conversation.Create(inviter, invitee);
+            var conversation = Conversation.Create(inviter, invitee, DateTime.UtcNow);
             await convRepo.AddAsync(conversation, CancellationToken.None);
             await db.SaveChangesAsync();
 
@@ -86,11 +86,11 @@ public sealed class ConcurrencyTests
         var inviteB = await scopeB.ServiceProvider.GetRequiredService<IInviteRepository>().GetByIdAsync(inviteId);
 
         // A accepts and commits — the row's xmin advances.
-        inviteA!.Accept(invitee);
+        inviteA!.Accept(invitee, DateTime.UtcNow);
         await dbA.SaveChangesAsync();
 
         // B cancels on its now-stale snapshot — the xmin concurrency token check must fail.
-        inviteB!.Cancel(inviter);
+        inviteB!.Cancel(inviter, DateTime.UtcNow);
         var act = async () => await dbB.SaveChangesAsync();
 
         await act.Should().ThrowAsync<DbUpdateConcurrencyException>();
