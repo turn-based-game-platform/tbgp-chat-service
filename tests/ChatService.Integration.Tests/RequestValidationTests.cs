@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
+using Platform.Shared.Testing;
 
 namespace TurnBasedGame.ChatService.Integration.Tests;
 
@@ -62,11 +63,7 @@ public sealed class RequestValidationTests : ChatWebAppTestBase
         error.GetProperty("message").GetString().Should().Be("Broadcast body cannot be empty.");
     }
 
-    private static async Task<JsonElement> SingleErrorAsync(HttpResponseMessage response)
-    {
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("errorCode").GetString().Should().Be("General.Validation");
-        return body.GetProperty("errors").EnumerateArray().Single();
-    }
+    private static async Task<JsonElement> SingleErrorAsync(HttpResponseMessage response) =>
+        (await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation"))
+            .GetProperty("errors").EnumerateArray().Single();
 }

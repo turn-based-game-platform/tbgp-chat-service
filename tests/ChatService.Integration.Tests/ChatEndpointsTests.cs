@@ -61,9 +61,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(Guid.Empty);
         var response = await client.GetAsync(path);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
-            .Should().Be(UserContext.UnauthenticatedErrorCode);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, UserContext.UnauthenticatedErrorCode);
     }
 
     [TestCase("Привет, мир")] // Cyrillic on purpose: the database keeps every script — gitleaks:allow
@@ -230,7 +228,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
             await admin.GetAsync($"/admin/conversations/{missing}/messages"),
         };
 
-        (await NotAnswering(answers, DomainErrors.Conversation.NotFoundCode)).ShouldBeNone();
+        await answers.ShouldAllBeProblemsAsync(HttpStatusCode.NotFound, DomainErrors.Conversation.NotFoundCode);
     }
 
     [Test]
@@ -251,24 +249,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
             await stranger.PostAsync($"/invites/{inviteId}/cancel", null),
         };
 
-        (await NotAnswering(answers, DomainErrors.Invite.NotFoundCode)).ShouldBeNone();
-    }
-
-    /// <summary>Each answer that is not a 404 with the code, named by its request.</summary>
-    private static async Task<List<string>> NotAnswering(IEnumerable<HttpResponseMessage> answers, string code)
-    {
-        var wrong = new List<string>();
-        foreach (var answer in answers)
-        {
-            var body = await answer.Content.ReadAsStringAsync();
-            var answered = body.Length > 0 ? JsonElement.Parse(body).GetProperty("errorCode").GetString() : null;
-            if (answer.StatusCode != HttpStatusCode.NotFound || answered != code)
-            {
-                wrong.Add($"{answer.RequestMessage!.Method} {answer.RequestMessage.RequestUri!.AbsolutePath}: {(int)answer.StatusCode} {answered}");
-            }
-        }
-
-        return wrong;
+        await answers.ShouldAllBeProblemsAsync(HttpStatusCode.NotFound, DomainErrors.Invite.NotFoundCode);
     }
 
     // ---- Admin ----

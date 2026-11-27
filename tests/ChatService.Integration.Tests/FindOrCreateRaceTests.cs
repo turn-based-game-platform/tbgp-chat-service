@@ -74,12 +74,8 @@ public sealed class FindOrCreateRaceTests : ChatWebAppTestBase
 
         TestLog.Assert("one invite was created; every other request is a 409 Invite.AlreadyPending, not a 500");
         responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
-        foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.OK))
-        {
-            refused.StatusCode.Should().Be(HttpStatusCode.Conflict, await refused.Content.ReadAsStringAsync());
-            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString()
-                .Should().Be("Invite.AlreadyPending");
-        }
+        await responses.Where(r => r.StatusCode != HttpStatusCode.OK)
+            .ShouldAllBeProblemsAsync(HttpStatusCode.Conflict, "Invite.AlreadyPending");
 
         (await CountAsync(db => db.Invites.CountAsync(i => i.ConversationId == conversationId
             && i.Status == InviteStatus.Pending))).Should().Be(1);
