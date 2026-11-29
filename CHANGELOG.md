@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-29
+
 ### Fixed
 
 - **The database holds an invite to its conversation and an invite's history to its invite** (foreign keys): a row
