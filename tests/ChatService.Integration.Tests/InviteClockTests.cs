@@ -40,7 +40,6 @@ public sealed class InviteClockTests : ChatWebAppTestBase
         var accepted = await asInvitee.PostAsync($"/invites/{inviteId}/accept", null);
 
         TestLog.Assert("refused as expired");
-        accepted.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await accepted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString().Should().Be("Invite.Expired");
+        await accepted.ShouldBeProblemAsync(HttpStatusCode.Conflict, "Invite.Expired");
     }
 }
