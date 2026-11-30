@@ -118,11 +118,13 @@ public sealed class ChatListTests : ChatWebAppTestBase
             }
         }
 
+        // Ten invites in each conversation, the first of them still pending: one pending invite a conversation, as the
+        // database holds it.
         var players = Enumerable.Range(0, 200).Select(_ => Guid.CreateVersion7()).ToList();
         for (var i = 0; i < 2000; i++)
         {
             var invitee = players[(i + 1) % players.Count];
-            var invite = Invite.Create(Guid.CreateVersion7(), players[i % players.Count], invitee, DateTime.UtcNow);
+            var invite = Invite.Create(conversations[i / 10].Id, players[i % players.Count], invitee, DateTime.UtcNow);
             if (i % 10 != 0)
             {
                 invite.Decline(invitee, DateTime.UtcNow);

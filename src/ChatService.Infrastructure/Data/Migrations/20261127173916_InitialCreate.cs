@@ -53,19 +53,19 @@ public partial class InitialCreate : Migration
             });
 
         migrationBuilder.CreateTable(
-            name: "invite_status_history",
+            name: "outbox_state",
             columns: table => new
             {
-                id = table.Column<Guid>(type: "uuid", nullable: false),
-                invite_id = table.Column<Guid>(type: "uuid", nullable: false),
-                from_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
-                to_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                transitioned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                transitioned_by = table.Column<Guid>(type: "uuid", nullable: true)
+                outbox_id = table.Column<Guid>(type: "uuid", nullable: false),
+                lock_id = table.Column<Guid>(type: "uuid", nullable: false),
+                row_version = table.Column<byte[]>(type: "bytea", rowVersion: true, nullable: true),
+                created = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                delivered = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                last_sequence_number = table.Column<long>(type: "bigint", nullable: true)
             },
             constraints: table =>
             {
-                table.PrimaryKey("pk_invite_status_history", x => x.id);
+                table.PrimaryKey("pk_outbox_state", x => x.outbox_id);
             });
 
         migrationBuilder.CreateTable(
@@ -89,22 +89,12 @@ public partial class InitialCreate : Migration
             constraints: table =>
             {
                 table.PrimaryKey("pk_invites", x => x.id);
-            });
-
-        migrationBuilder.CreateTable(
-            name: "outbox_state",
-            columns: table => new
-            {
-                outbox_id = table.Column<Guid>(type: "uuid", nullable: false),
-                lock_id = table.Column<Guid>(type: "uuid", nullable: false),
-                row_version = table.Column<byte[]>(type: "bytea", rowVersion: true, nullable: true),
-                created = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                delivered = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
-                last_sequence_number = table.Column<long>(type: "bigint", nullable: true)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("pk_outbox_state", x => x.outbox_id);
+                table.ForeignKey(
+                    name: "fk_invites_conversations_conversation_id",
+                    column: x => x.conversation_id,
+                    principalTable: "conversations",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -170,6 +160,28 @@ public partial class InitialCreate : Migration
                     column: x => x.outbox_id,
                     principalTable: "outbox_state",
                     principalColumn: "outbox_id");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "invite_status_history",
+            columns: table => new
+            {
+                id = table.Column<Guid>(type: "uuid", nullable: false),
+                invite_id = table.Column<Guid>(type: "uuid", nullable: false),
+                from_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                to_status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                transitioned_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                transitioned_by = table.Column<Guid>(type: "uuid", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("pk_invite_status_history", x => x.id);
+                table.ForeignKey(
+                    name: "fk_invite_status_history_invites_invite_id",
+                    column: x => x.invite_id,
+                    principalTable: "invites",
+                    principalColumn: "id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateIndex(
@@ -252,21 +264,21 @@ public partial class InitialCreate : Migration
             name: "invite_status_history");
 
         migrationBuilder.DropTable(
-            name: "invites");
-
-        migrationBuilder.DropTable(
             name: "messages");
 
         migrationBuilder.DropTable(
             name: "outbox_message");
 
         migrationBuilder.DropTable(
-            name: "conversations");
+            name: "invites");
 
         migrationBuilder.DropTable(
             name: "inbox_state");
 
         migrationBuilder.DropTable(
             name: "outbox_state");
+
+        migrationBuilder.DropTable(
+            name: "conversations");
     }
 }
