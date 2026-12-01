@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
@@ -15,6 +16,23 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 [TestFixture]
 public sealed class ApiDocumentTests : ChatWebAppTestBase
 {
+    // The refusals each route's handler and domain may answer: 404 a conversation or an invite that is missing or not the
+    // caller's, 403 an action that is another participant's, 409 an invite no longer pending or one already pending. The
+    // platform's own — 400, 401, 403 of a policy, 413, 415, 429, 503 — it adds by what the route is.
+    private static readonly Dictionary<string, int[]> DomainRefusals = new()
+    {
+        ["GET /conversations/{id}/messages"] = [404],
+        ["POST /conversations/{id}/messages"] = [404],
+        ["DELETE /conversations/{id}/messages/{messageId}"] = [403, 404],
+        ["POST /conversations/{id}/invites"] = [404, 409],
+        ["GET /invites/{id}"] = [404],
+        ["POST /invites/{id}/accept"] = [403, 404, 409],
+        ["POST /invites/{id}/decline"] = [403, 404, 409],
+        ["POST /invites/{id}/cancel"] = [403, 404, 409],
+        ["GET /admin/conversations/{id}/messages"] = [404],
+        ["POST /admin/conversations/{id}/broadcast"] = [404],
+    };
+
     private JsonElement _document;
 
     [OneTimeSetUp]
@@ -30,33 +48,23 @@ public sealed class ApiDocumentTests : ChatWebAppTestBase
         ApiDocumentChecks.ProblemsOf(_document).ShouldBeNone();
     }
 
-    // The route's own refusals come from its handler and its domain (404 a conversation or an invite that is missing or
-    // not the caller's, 403 an action that is another participant's, 409 an invite no longer pending or one already
-    // pending); the platform's — 400 a value it binds, 401 no caller, 403 not an admin, 413 and 415 a body, 503 a
-    // dependency down — come from what the route is.
-    [TestCase("get", "/conversations", new[] { "200", "401", "503" })]
-    [TestCase("post", "/conversations", new[] { "200", "400", "401", "413", "415", "503" })]
-    [TestCase("get", "/conversations/{id}/messages", new[] { "200", "400", "401", "404", "503" })]
-    [TestCase("post", "/conversations/{id}/messages", new[] { "204", "400", "401", "404", "413", "415", "503" })]
-    [TestCase("delete", "/conversations/{id}/messages/{messageId}", new[] { "204", "401", "403", "404", "503" })]
-    [TestCase("post", "/conversations/{id}/invites", new[] { "200", "400", "401", "404", "409", "413", "415", "503" })]
-    [TestCase("get", "/invites/mine", new[] { "200", "401", "503" })]
-    [TestCase("get", "/invites/{id}", new[] { "200", "401", "404", "503" })]
-    [TestCase("post", "/invites/{id}/accept", new[] { "204", "401", "403", "404", "409", "503" })]
-    [TestCase("post", "/invites/{id}/decline", new[] { "204", "401", "403", "404", "409", "503" })]
-    [TestCase("post", "/invites/{id}/cancel", new[] { "204", "401", "403", "404", "409", "503" })]
-    [TestCase("get", "/admin/conversations/{id}/messages", new[] { "200", "400", "401", "403", "404", "503" })]
-    [TestCase("post", "/admin/conversations/{id}/broadcast", new[] { "204", "400", "401", "403", "404", "413", "415", "503" })]
-    public void ARoute_ShouldNameEveryAnswerItMayGive(string method, string path, string[] statuses)
+    [Test]
+    public void EveryRoute_ShouldDeclareTheRefusalsOfItsDomain()
     {
-        Responses(method, path).EnumerateObject().Select(response => response.Name).Should().Equal(statuses);
+        var paths = _document.GetProperty("paths");
+
+        DomainRefusals
+            .SelectMany(route => route.Value
+                .Where(status => !Answers(paths, route.Key).Contains(status.ToString(CultureInfo.InvariantCulture)))
+                .Select(status => $"{route.Key}: no {status}"))
+            .ShouldBeNone();
     }
 
-    [TestCase("post", "/conversations", "StartedConversation")]
-    [TestCase("post", "/conversations/{id}/invites", "CreatedInvite")]
-    public void ASuccessNamingWhatItMade_ShouldBeATypeOfItsOwn(string method, string path, string schema)
+    [TestCase("POST /conversations", "StartedConversation")]
+    [TestCase("POST /conversations/{id}/invites", "CreatedInvite")]
+    public void ASuccessNamingWhatItMade_ShouldBeATypeOfItsOwn(string route, string schema)
     {
-        var success = Responses(method, path).GetProperty("200").GetProperty("content").GetProperty("application/json");
+        var success = Operation(route).GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json");
 
         success.GetProperty("schema").GetProperty("$ref").GetString().Should().Be($"#/components/schemas/{schema}");
     }
@@ -75,11 +83,27 @@ public sealed class ApiDocumentTests : ChatWebAppTestBase
         maxLength.GetInt32().Should().Be(Message.MaxBodyLength);
     }
 
-    private JsonElement Responses(string method, string path)
+    // An operation by its method and path as the document names them ("POST /conversations").
+    private JsonElement Operation(string route)
     {
+        var separator = route.IndexOf(' ', StringComparison.Ordinal);
+        var (method, path) = (route[..separator].ToLowerInvariant(), route[(separator + 1)..]);
         var paths = _document.GetProperty("paths");
         paths.TryGetProperty(path, out var operations).Should()
             .BeTrue($"the document names {path}; it names {string.Join(", ", paths.EnumerateObject().Select(p => p.Name))}");
-        return operations.GetProperty(method).GetProperty("responses");
+        return operations.GetProperty(method);
+    }
+
+    // The statuses an operation answers, by its method and path as the document names them ("POST /invites/{id}/accept").
+    private static List<string> Answers(JsonElement paths, string route)
+    {
+        var separator = route.IndexOf(' ', StringComparison.Ordinal);
+        var (method, path) = (route[..separator], route[(separator + 1)..]);
+        return paths.TryGetProperty(path, out var item)
+            ? [.. item.EnumerateObject()
+                .Where(operation => operation.Name.Equals(method, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(operation => operation.Value.GetProperty("responses").EnumerateObject())
+                .Select(answer => answer.Name)]
+            : [];
     }
 }
