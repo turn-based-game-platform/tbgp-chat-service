@@ -46,8 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository's step that asked git for it is gone, and a test holds the stamp.
 - Bumped `TurnBasedGame.Contracts` to **1.3.0**: one event of the identity service added, which this service does not
   consume.
-- The commit in the build's version (`GET /version`) is the .NET SDK's own reading of the checkout; the repository's
-  target that asked git for it is gone. An image's build, which has no checkout, passes the commit as before.
 
 ## [0.6.1] - 2026-11-29
 

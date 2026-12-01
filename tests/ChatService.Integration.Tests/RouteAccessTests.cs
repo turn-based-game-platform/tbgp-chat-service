@@ -14,11 +14,11 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 public sealed class RouteAccessTests : ChatWebAppTestBase
 {
     [Test]
-    public void TheRoutesAnyoneMayCall_ShouldBeTheProbesAndTheApiDocumentAlone()
+    public void TheRoutesAnyoneMayCall_ShouldBeTheProbesAndTheApiDocument()
     {
-        // The test host publishes the API document, as a deployment that sets Diagnostics:ApiDocument does.
         var open = RouteAccess.Of(Factory.Services).Where(route => route.Anonymous).Select(route => route.Route);
 
+        // The test host publishes the API document, as a deployment that turns it on does.
         open.Should().BeEquivalentTo("GET /health", "GET /ready", "GET /version", "GET /openapi/{documentName}.json");
     }
 
