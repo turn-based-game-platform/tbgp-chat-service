@@ -36,7 +36,7 @@ try
     builder.Services.AddChatMessaging(builder.Configuration);
 
     // Redis caches the immutable conversation participants (read-authz), best effort: with Redis down a read goes to
-    // the database. No eviction needed (participants never change), so no cache-invalidation behavior.
+    // the database. Participants never change, so no command names a key to evict.
     builder.Services.AddPlatformRedisCache(builder.Configuration);
 
     // The `Auth` section (the identity provider, the audience) is required and checked at start.
@@ -60,10 +60,8 @@ try
     // bodyless error status answer with the platform problem body.
     app.UsePlatformWeb();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UsePlatformSwagger();
-    }
+    // The API document and the page that reads it, where the deployment publishes them (Diagnostics:ApiDocument).
+    app.MapPlatformOpenApi();
 
     app.UseAuthentication();
     app.UseAuthorization();

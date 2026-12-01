@@ -7,13 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A command that returns nothing answers 204 No Content** (`Platform.Shared.*` **1.34.0**): sending a message, an
+  admin's broadcast, accepting, declining and cancelling an invite answered 200 with no body; deleting a message already
+  answered 204.
+- **The API document names every answer of every route**, so a client's types come from it whole: the success's type —
+  starting a conversation answers `StartedConversation` and creating an invite `CreatedInvite`, the same bodies
+  (`{ conversationId }`, `{ inviteId }`) as types of their own — each refusal the route's domain gives (404, 403, 409)
+  and those the platform gives by what the route is (400, 401, 403, 413, 415, 503), every error the platform's problem. A
+  message's and a broadcast's body carry their bounds in the schema (1 to 2000 characters); the validators stay the
+  check.
+- **The API document and an error's stack are the deployment's to show** (`Platform.Shared.*` **1.34.0**):
+  `/openapi/v1.json` and the page that reads it are published where `Diagnostics:ApiDocument` is set, and an error answer
+  carries its exception's stack where `Diagnostics:StackTraces` is — both off without the key, whatever the
+  environment's name (they were on in Development).
+- **The environment file and the Seq sink are what the deployment says, in any environment:** the environment file is
+  read when it exists (it was required in Production) — a deployment without it stops at the first key it misses,
+  naming it; the logs go to Seq when the environment names the sink, its address then an absolute http or https one (it
+  was required in Production).
+- The queries an index must serve are built in one place — a player's conversations, a pair's, a conversation's pending
+  invite — and the list test reads the plan of the very query the repository runs: a player's conversations through the
+  indexes of both seats, a pair and a pending invite through their unique indexes. The second seat's index is named in
+  the model by the name it had: the schema is the same, its one migration made anew. The database is shown to refuse a
+  second conversation of a pair and a second pending invite of a conversation written straight through the context.
+- The endpoint tests assert a refusal whole — its status, its code and its trace id — where they read the status alone,
+  and an invite created in one scope is read back in another (the first returned it from its own tracking).
+
 ### Dependencies
 
+- Bumped `Platform.Shared.*` to **1.34.0**, past **1.33.1**. 1.34.0 (breaking) types an endpoint's answer (`ToResponse`:
+  a success without a value 204, with one 200 and the value), names every answer in the API document, publishes the
+  document and an error's stack by the deployment's settings, keeps the cache's eviction in every command's pipeline (no
+  command here names a key to evict: the cached participants never change) and refuses a number sent in quotes (no
+  request body of this service carries a number). 1.33.1: the request log writes only the levels `Logging:LogLevel` lets
+  through — at the default of Information a probe that answers is no longer written — and a start on an empty database
+  logs no failed command of the migrations.
 - Bumped `TurnBasedGame.Contracts` to **1.3.0**: one event of the identity service added, which this service does not
   consume.
-- Bumped `Platform.Shared.*` to **1.33.1**: the request log writes only the levels `Logging:LogLevel` lets through — at
-  the default of Information a probe that answers is no longer written — and a start on an empty database logs no failed
-  command of the migrations.
+- The commit in the build's version (`GET /version`) is the .NET SDK's own reading of the checkout; the repository's
+  target that asked git for it is gone. An image's build, which has no checkout, passes the commit as before.
 
 ## [0.6.1] - 2026-11-29
 
