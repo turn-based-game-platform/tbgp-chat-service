@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
 ### Changed
 
 - **A command that returns nothing answers 204 No Content** (`Platform.Shared.*` **1.34.0**): sending a message, an
