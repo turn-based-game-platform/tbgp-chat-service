@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Platform.Shared.Testing;
 using TurnBasedGame.ChatService.Application.Commands.SendMessage;
 using TurnBasedGame.ChatService.Application.Logging;
+using TurnBasedGame.ChatService.Domain.Errors;
 
 namespace TurnBasedGame.ChatService.Integration.Tests;
 
@@ -64,7 +65,7 @@ public sealed class ChatBusinessLogTests : ChatWebAppTestBase
         using var asAlice = AsPlayer(alice); // the inviter: only the invitee may accept
         var response = await asAlice.PostAsync($"/invites/{inviteId}/accept", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Forbidden, DomainErrors.Invite.NotInvitee(inviteId).Code);
         Lines(nameof(ChatLog.InviteAccepted), "InviteId", inviteId).Should().BeEmpty();
     }
 
@@ -77,7 +78,7 @@ public sealed class ChatBusinessLogTests : ChatWebAppTestBase
         using var admin = AsAdmin(Guid.CreateVersion7());
         var response = await admin.PostAsJsonAsync($"/admin/conversations/{conversationId}/broadcast", new { body });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         Lines(nameof(ChatLog.AdminBroadcastSent), "ConversationId", conversationId).Should().ContainSingle();
         Logs().Should().NotContain(record => Mentions(record, body));
     }
@@ -93,7 +94,7 @@ public sealed class ChatBusinessLogTests : ChatWebAppTestBase
         TestLog.Act("send it and read it back");
         using var client = AsPlayer(alice);
         (await client.PostAsJsonAsync($"/conversations/{conversationId}/messages", new { body = text }))
-            .StatusCode.Should().Be(HttpStatusCode.OK);
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
         var page = await client.GetFromJsonAsync<JsonElement>($"/conversations/{conversationId}/messages");
 
         TestLog.Assert("the read returned the text, the command's own lines were captured, and none of them holds it");
@@ -112,7 +113,7 @@ public sealed class ChatBusinessLogTests : ChatWebAppTestBase
     private static async Task AnswerAsync(HttpClient player, Guid inviteId, string action)
     {
         var response = await player.PostAsync($"/invites/{inviteId}/{action}", null);
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
     }
 
     private IReadOnlyList<FakeLogRecord> Logs() => Factory.Services.GetFakeLogCollector().GetSnapshot();

@@ -281,12 +281,12 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_conversations");
 
-                    b.HasIndex("ParticipantBId")
-                        .HasDatabaseName("ix_conversations_participant_b_id");
-
                     b.HasIndex(new[] { "ParticipantAId", "ParticipantBId" }, "ix_conversations_pair")
                         .IsUnique()
                         .HasDatabaseName("ix_conversations_pair");
+
+                    b.HasIndex(new[] { "ParticipantBId" }, "ix_conversations_participant_b_id")
+                        .HasDatabaseName("ix_conversations_participant_b_id");
 
                     b.ToTable("conversations", (string)null);
                 });

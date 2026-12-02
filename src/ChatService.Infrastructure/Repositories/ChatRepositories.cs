@@ -13,19 +13,10 @@ public sealed class ConversationRepository(ChatDbContext context) : IConversatio
         => await context.Conversations.FindAsync([id], ct);
 
     public async Task<List<Conversation>> GetByParticipantIdAsync(Guid playerId, CancellationToken ct = default)
-        => await context.Conversations
-            .AsNoTracking()
-            .Where(c => c.ParticipantAId == playerId || c.ParticipantBId == playerId)
-            .OrderByDescending(c => c.CreatedAtUtc)
-            .ToListAsync(ct);
+        => await ChatListQueries.ConversationsOf(context, playerId).ToListAsync(ct);
 
     public async Task<Conversation?> GetByParticipantsAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
-    {
-        // One equality on the pair's unique index: the pair is stored in one order.
-        var (first, second) = Conversation.OrderPair(playerAId, playerBId);
-        return await context.Conversations.FirstOrDefaultAsync(
-            c => c.ParticipantAId == first && c.ParticipantBId == second, ct);
-    }
+        => await ChatListQueries.ConversationOfPair(context, playerAId, playerBId).FirstOrDefaultAsync(ct);
 
     public Task LockPairAsync(Guid playerAId, Guid playerBId, CancellationToken ct = default)
     {
@@ -60,8 +51,7 @@ public sealed class InviteRepository(ChatDbContext context, TimeProvider clock) 
         => await context.Invites.FindAsync([id], ct);
 
     public async Task<Invite?> GetPendingByConversationAsync(Guid conversationId, CancellationToken ct = default)
-        => await context.Invites.FirstOrDefaultAsync(
-            i => i.ConversationId == conversationId && i.Status == InviteStatus.Pending, ct);
+        => await ChatListQueries.PendingInviteOf(context, conversationId).FirstOrDefaultAsync(ct);
 
     public Task LockInvitesAsync(Guid conversationId, CancellationToken ct = default)
         => context.Database.LockForTransactionAsync($"chat:invites:{conversationId}", ct);
