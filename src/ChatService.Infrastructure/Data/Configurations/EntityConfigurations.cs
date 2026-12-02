@@ -9,6 +9,9 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
     /// <summary>The unique index of a conversation's pair.</summary>
     public const string PairIndex = "ix_conversations_pair";
 
+    /// <summary>The index of the second seat: the conversations a player sits second in.</summary>
+    public const string SecondSeatIndex = "ix_conversations_participant_b_id";
+
     public void Configure(EntityTypeBuilder<Conversation> builder)
     {
         builder.ToTable("conversations");
@@ -20,7 +23,7 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         // One conversation per pair: the pair is stored in one order (Conversation.OrderPair), so the lookup by pair is
         // one equality on this index, which also serves the lookup by the first seat. The second seat has its own.
         builder.HasIndex(x => new { x.ParticipantAId, x.ParticipantBId }, PairIndex).HasDatabaseName(PairIndex).IsUnique();
-        builder.HasIndex(x => x.ParticipantBId);
+        builder.HasIndex(x => x.ParticipantBId, SecondSeatIndex).HasDatabaseName(SecondSeatIndex);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);

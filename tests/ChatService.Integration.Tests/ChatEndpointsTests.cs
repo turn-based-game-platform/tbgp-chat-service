@@ -39,7 +39,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
         var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, DomainErrors.Conversation.NotFoundCode);
     }
 
     [Test]
@@ -50,7 +50,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = Anonymous();
         var response = await client.GetAsync($"/conversations/{conversationId}/messages?limit=10");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, UserContext.UnauthenticatedErrorCode);
     }
 
     // A subject that names no account — the empty id — is no caller: every route refuses it as the platform does.
@@ -78,7 +78,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
 
         var sent = await client.PostAsJsonAsync($"/conversations/{conversationId}/messages", new { body });
 
-        sent.StatusCode.Should().Be(HttpStatusCode.OK);
+        sent.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var page = await client.GetFromJsonAsync<JsonElement>($"/conversations/{conversationId}/messages");
         page.GetProperty("items")[0].GetProperty("body").GetString().Should().Be(body);
     }
@@ -93,7 +93,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
 
         // Non-participant writes are hidden as 404, consistent with the read endpoints — we never
         // reveal that a conversation the caller is not part of exists.
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, DomainErrors.Conversation.NotFoundCode);
     }
 
     // ---- Delete message ----
@@ -122,7 +122,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(bob); // a participant, but not the sender
         var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Forbidden, DomainErrors.Message.NotSenderCode);
     }
 
     [Test]
@@ -135,7 +135,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
         var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, DomainErrors.Conversation.NotFoundCode);
     }
 
     [Test]
@@ -148,7 +148,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = Anonymous();
         var response = await client.DeleteAsync($"/conversations/{conversationId}/messages/{messageId}");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, UserContext.UnauthenticatedErrorCode);
     }
 
     // ---- Invites ----
@@ -178,7 +178,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(Guid.CreateVersion7()); // a stranger
         var response = await client.GetAsync($"/invites/{inviteId}");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await response.ShouldBeProblemAsync(HttpStatusCode.NotFound, DomainErrors.Invite.NotFoundCode);
     }
 
     [Test]
@@ -192,7 +192,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(inviter); // a participant, but not the invitee — only the invitee may accept
         var response = await client.PostAsync($"/invites/{inviteId}/accept", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Forbidden, DomainErrors.Invite.NotInvitee(inviteId).Code);
     }
 
     [Test]
@@ -206,7 +206,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(invitee); // invitee cannot cancel; only the inviter can — authorization failure
         var response = await client.PostAsync($"/invites/{inviteId}/cancel", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Forbidden, DomainErrors.Invite.NotInviter(inviteId).Code);
     }
 
     // ---- Not found: one code for a thing that is missing and for one that is not the caller's ----
@@ -273,7 +273,7 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = AsPlayer(Guid.CreateVersion7());
         var response = await client.GetAsync($"/admin/conversations/{conversationId}/messages?limit=10");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Forbidden, "General.Forbidden");
     }
 
     [Test]
@@ -284,17 +284,17 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         using var client = Anonymous();
         var response = await client.PostAsJsonAsync($"/admin/conversations/{conversationId}/broadcast", new { body = "maintenance at 22:00" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, UserContext.UnauthenticatedErrorCode);
     }
 
     [Test]
-    public async Task AdminBroadcast_AsAdmin_Returns200()
+    public async Task AdminBroadcast_AsAdmin_Returns204()
     {
         var conversationId = await SeedConversationAsync(Guid.CreateVersion7(), Guid.CreateVersion7());
 
         using var client = AsAdmin(Guid.CreateVersion7());
         var response = await client.PostAsJsonAsync($"/admin/conversations/{conversationId}/broadcast", new { body = "maintenance at 22:00" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 }

@@ -12,7 +12,7 @@ using TurnBasedGame.ChatService.Infrastructure.Data;
 namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ChatDbContext))]
-    [Migration("20261127173916_InitialCreate")]
+    [Migration("20261201173400_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -284,12 +284,12 @@ namespace TurnBasedGame.ChatService.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_conversations");
 
-                    b.HasIndex("ParticipantBId")
-                        .HasDatabaseName("ix_conversations_participant_b_id");
-
                     b.HasIndex(new[] { "ParticipantAId", "ParticipantBId" }, "ix_conversations_pair")
                         .IsUnique()
                         .HasDatabaseName("ix_conversations_pair");
+
+                    b.HasIndex(new[] { "ParticipantBId" }, "ix_conversations_participant_b_id")
+                        .HasDatabaseName("ix_conversations_participant_b_id");
 
                     b.ToTable("conversations", (string)null);
                 });

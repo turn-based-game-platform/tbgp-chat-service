@@ -20,7 +20,8 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 
 /// <summary>
 /// The chat's lists: the message feed (players' and admins') read by cursor, "my invites" — only the active ones — and
-/// the indexes that serve them, by name.
+/// the indexes that serve them and the chat's lookups by key (a player's conversations, a pair's, a conversation's
+/// pending invite), by name.
 /// </summary>
 [TestFixture]
 public sealed class ChatListTests : ChatWebAppTestBase
@@ -100,7 +101,7 @@ public sealed class ChatListTests : ChatWebAppTestBase
     }
 
     [Test]
-    public async Task ListQueries_ShouldBeServedByTheirIndexes()
+    public async Task MessageAndInviteQueries_ShouldBeServedByTheirIndexes()
     {
         // Which index the planner takes depends on the statistics, so the tables hold what live ones would — messages
         // spread over many conversations (with a few conversations, each a large share of the table, the planner walks the
@@ -134,12 +135,7 @@ public sealed class ChatListTests : ChatWebAppTestBase
         }
 
         await db.SaveChangesAsync();
-        foreach (var table in new[] { typeof(Message), typeof(Invite) })
-        {
-            // A table name cannot be a parameter; it comes from the model, not from input.
-            var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(table)!.GetTableName();
-            await db.Database.ExecuteSqlRawAsync(analyze);
-        }
+        await VacuumAnalyzeAsync(db, typeof(Message), typeof(Invite));
 
         var feed = conversations[0].Id;
         foreach (var sort in new[] { "-id", "id" })
@@ -164,6 +160,44 @@ public sealed class ChatListTests : ChatWebAppTestBase
             ChatListQueries.ActiveInvites(db, players[0], DateTime.UtcNow, ChatLists.MyInvitesLimit),
             "invites", InviteConfiguration.PendingByInviterIndex);
         ListChecks.PlanUsesIndex(plan, InviteConfiguration.PendingByInviteeIndex).Should().BeTrue(plan);
+
+        // A conversation's pending invite, which a new invite looks for: the partial unique index that holds one.
+        await ListChecks.AssertIndexedAsync(db, ChatListQueries.PendingInviteOf(db, conversations[0].Id),
+            "invites", InviteConfiguration.OnePendingIndex);
+    }
+
+    [Test]
+    public async Task ConversationQueries_ShouldBeServedByTheirIndexes()
+    {
+        // Each player in twenty conversations — with the ten players after them and the ten before — so a player sits first
+        // in some and second in others, as live players do; the table vacuumed and analyzed as autovacuum keeps it.
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
+        var players = Enumerable.Range(0, 200).Select(_ => Guid.CreateVersion7()).ToList();
+        db.Conversations.AddRange(players.SelectMany((player, i) => Enumerable.Range(1, 10)
+            .Select(step => Conversation.Create(player, players[(i + step) % players.Count], DateTime.UtcNow))));
+        await db.SaveChangesAsync();
+        await VacuumAnalyzeAsync(db, typeof(Conversation));
+        var player = players[100];
+
+        // On either seat: the pair's index for the first, the second seat's own — both read, a bitmap of the two.
+        var plan = await ListChecks.AssertIndexedAsync(db, ChatListQueries.ConversationsOf(db, player),
+            "conversations", ConversationConfiguration.PairIndex);
+        ListChecks.PlanUsesIndex(plan, ConversationConfiguration.SecondSeatIndex).Should().BeTrue(plan);
+
+        // A pair, given in either order: one equality on the pair's unique index.
+        await ListChecks.AssertIndexedAsync(db, ChatListQueries.ConversationOfPair(db, player, players[99]),
+            "conversations", ConversationConfiguration.PairIndex);
+    }
+
+    private static async Task VacuumAnalyzeAsync(ChatDbContext db, params Type[] entities)
+    {
+        foreach (var entity in entities)
+        {
+            // A table name cannot be a parameter; it comes from the model, not from input.
+            var analyze = "VACUUM ANALYZE " + db.Model.FindEntityType(entity)!.GetTableName();
+            await db.Database.ExecuteSqlRawAsync(analyze);
+        }
     }
 
     private static string Before(string? cursor) => cursor is null ? string.Empty : $"&before={Uri.EscapeDataString(cursor)}";
@@ -181,8 +215,8 @@ public sealed class ChatListTests : ChatWebAppTestBase
     private static async Task<(string Field, string Code)> ErrorAsync(HttpClient client, string url)
     {
         var response = await client.GetAsync(url);
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors").EnumerateArray().Single();
+        var problem = await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "General.Validation");
+        var error = problem.GetProperty("errors").EnumerateArray().Single();
         return (error.GetProperty("field").GetString()!, error.GetProperty("code").GetString()!);
     }
 

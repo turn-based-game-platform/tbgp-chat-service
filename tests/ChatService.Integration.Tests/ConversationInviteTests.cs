@@ -165,7 +165,10 @@ public sealed class ConversationInviteTests
         await db.SaveChangesAsync();
 
         var created = await mediator.Send(new CreateInviteCommand(conversation.Id, alice, bob));
-        var invite = (await mediator.Send(new GetInviteQuery(created.Value, alice))).Value;
+
+        // Read in a scope of its own: the creating scope still tracks the invite and would return it without the database.
+        using var readScope = _provider.CreateScope();
+        var invite = (await readScope.ServiceProvider.GetRequiredService<IMediator>().Send(new GetInviteQuery(created.Value, alice))).Value;
 
         invite.Id.Should().Be(created.Value);
         invite.InviterId.Should().Be(alice);

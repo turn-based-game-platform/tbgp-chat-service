@@ -28,14 +28,14 @@ Clean Architecture / DDD / CQRS — four layers:
 | **Domain** | `TurnBasedGame.ChatService.Domain` | `Conversation` aggregate, `Message` entity, `Invite` state machine, domain errors, repository interfaces |
 | **Application** | `TurnBasedGame.ChatService.Application` | Commands, Queries, DTOs, FluentValidation validators, MediatR pipeline |
 | **Infrastructure** | `TurnBasedGame.ChatService.Infrastructure` | EF Core `DbContext`, repository implementations, DB configurations, the mapping of domain events to integration events (the platform's interceptor writes them to the outbox) |
-| **Api** | `TurnBasedGame.ChatService.Api` | Minimal API endpoints, Serilog, Swagger, health checks |
+| **Api** | `TurnBasedGame.ChatService.Api` | Minimal API endpoints with typed answers, Serilog, the OpenAPI document, health checks |
 
 ## Endpoints
 
 | Method | Route | Access |
 |---|---|---|
 | `GET` | `/conversations` | Player |
-| `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create) |
+| `POST` | `/conversations` | Player (start/get 1:1 conversation, get-or-create; returns `{ conversationId }`) |
 | `GET` | `/conversations/{id}/messages?limit=&before=&after=&sort=` | Player (a cursor feed, newest first) |
 | `POST` | `/conversations/{id}/messages` | Player |
 | `DELETE` | `/conversations/{id}/messages/{messageId}` | Player (sender only — soft-delete) |
@@ -51,9 +51,13 @@ Clean Architecture / DDD / CQRS — four layers:
 | `GET` | `/ready` | Public (readiness: PostgreSQL; Redis, the bus and the outbox only degrade it) |
 | `GET` | `/version` | Public (build metadata) |
 
+A command that returns nothing — send, delete, broadcast, accept, decline, cancel — answers 204. Every answer is typed in
+the API document (`/openapi/v1.json`, where the deployment publishes it): the success's body and each refusal, every
+error the platform's problem (`errorCode`, `traceId`, `params`).
+
 ## Settings
 
-`appsettings.json` holds only the service's behaviour — the log levels, the token audience, the console log — and is the same everywhere. A deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it (required in Production); the local stack gives the same keys as environment variables. A missing or invalid value stops the start, naming the key.
+`appsettings.json` holds only the service's behaviour — the log levels, the token audience, the console log — and is the same everywhere. A deployment's environment comes from its environment file, `/run/secrets/environment.json`, a JSON file shaped like `appsettings.json` and read over it when it exists, in any environment; the local stack gives the same keys as environment variables. A missing or invalid value stops the start, naming the key — a deployment without its environment file stops at the first one.
 
 | Key | What |
 |---|---|
@@ -61,8 +65,10 @@ Clean Architecture / DDD / CQRS — four layers:
 | `ConnectionStrings:redis` | Redis — the cache of the conversation participants |
 | `RabbitMQ:Host` | The broker: a host name, or an AMQP address with its credentials |
 | `Auth:Authority` | The identity provider: https, or plain http only when it is local |
-| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address — required in Production |
+| `Serilog:WriteTo:Seq:Name`, `Serilog:WriteTo:Seq:Args:serverUrl` | The Seq sink (`Seq`) and its address, an absolute http or https one — optional: without the sink the logs go to the console alone |
 | `ForwardedHeaders:KnownNetworks`, `ForwardedHeaders:KnownProxies` | The edge proxies whose `X-Forwarded-*` headers are trusted — optional, none by default |
+| `Diagnostics:ApiDocument` | `true` publishes the API document (`/openapi/v1.json`) and the page that reads it (`/swagger`), anonymous; off without the key |
+| `Diagnostics:StackTraces` | `true` puts an exception's stack into its error answer — a developer's setting; off without the key |
 
 ## Key Design Decisions
 
