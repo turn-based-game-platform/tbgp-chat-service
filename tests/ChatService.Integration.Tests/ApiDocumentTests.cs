@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using FluentAssertions;
 using NUnit.Framework;
@@ -49,16 +48,8 @@ public sealed class ApiDocumentTests : ChatWebAppTestBase
     }
 
     [Test]
-    public void EveryRoute_ShouldDeclareTheRefusalsOfItsDomain()
-    {
-        var paths = _document.GetProperty("paths");
-
-        DomainRefusals
-            .SelectMany(route => route.Value
-                .Where(status => !Answers(paths, route.Key).Contains(status.ToString(CultureInfo.InvariantCulture)))
-                .Select(status => $"{route.Key}: no {status}"))
-            .ShouldBeNone();
-    }
+    public void EveryRoute_ShouldDeclareTheRefusalsOfItsDomain() =>
+        ApiDocumentChecks.MissingAnswers(_document, DomainRefusals).ShouldBeNone();
 
     [TestCase("POST /conversations", "StartedConversation")]
     [TestCase("POST /conversations/{id}/invites", "CreatedInvite")]
@@ -92,18 +83,5 @@ public sealed class ApiDocumentTests : ChatWebAppTestBase
         paths.TryGetProperty(path, out var operations).Should()
             .BeTrue($"the document names {path}; it names {string.Join(", ", paths.EnumerateObject().Select(p => p.Name))}");
         return operations.GetProperty(method);
-    }
-
-    // The statuses an operation answers, by its method and path as the document names them ("POST /invites/{id}/accept").
-    private static List<string> Answers(JsonElement paths, string route)
-    {
-        var separator = route.IndexOf(' ', StringComparison.Ordinal);
-        var (method, path) = (route[..separator], route[(separator + 1)..]);
-        return paths.TryGetProperty(path, out var item)
-            ? [.. item.EnumerateObject()
-                .Where(operation => operation.Name.Equals(method, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(operation => operation.Value.GetProperty("responses").EnumerateObject())
-                .Select(answer => answer.Name)]
-            : [];
     }
 }
