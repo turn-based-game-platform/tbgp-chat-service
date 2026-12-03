@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An invite's answer names its status's type:** `status` is the service's own enumeration in the API document,
+  where it was a string — a client's generated type lists its values; every member of a conversation, a message and an
+  invite is required, as the service always writes it (a null where there is no value). The JSON is the same.
+
 ### Dependencies
 
 - **Platform.Shared 1.36.0**, past 1.35.0: the keys the service makes sort in the order it made them, within one
