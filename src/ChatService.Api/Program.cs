@@ -29,8 +29,16 @@ try
 
     builder.UsePlatformSerilog();
 
-    builder.Services.AddEndpointsApiExplorer();
-    builder.Services.AddPlatformOpenApi();
+    builder.Services.AddOpenApi(options => options.UsePlatformDocument(
+        "Chat service",
+        "Two players' conversations and their messages, and the invites to a game they make there; an admin's reading of " +
+        "any conversation and the platform's messages to it.",
+        new Dictionary<string, string>
+        {
+            [ChatEndpoints.ConversationsTag] = "A player's conversations with other players and their messages; an admin's " +
+                "reading of any of them and the platform's messages posted there.",
+            [ChatEndpoints.InvitesTag] = "Invites to a game, made in a conversation and answered by its other player."
+        }));
 
     builder.Services.AddChatInfrastructure(builder.Configuration);
     builder.Services.AddChatMessaging(builder.Configuration);
