@@ -17,11 +17,6 @@ public sealed class CreateInviteCommandHandler(
 {
     public async Task<Result<Guid>> Handle(CreateInviteCommand cmd, CancellationToken ct)
     {
-        if (cmd.InviterId == cmd.InviteeId)
-        {
-            return DomainErrors.Invite.SelfInvite();
-        }
-
         // Missing, or not the inviter's: one answer.
         var conversation = await conversationRepo.GetByIdAsync(cmd.ConversationId, ct);
         if (conversation is null || !conversation.HasParticipant(cmd.InviterId))
