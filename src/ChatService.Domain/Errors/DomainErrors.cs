@@ -2,11 +2,16 @@ using Platform.Shared.Kernel.Primitives;
 
 namespace TurnBasedGame.ChatService.Domain.Errors;
 
+/// <summary>
+/// The refusals of the domain, each with its code as a constant — what a route names in the API document and a client
+/// branches on. That a player talks to or invites themselves the request's validators refuse, under the field.
+/// </summary>
 public static class DomainErrors
 {
     public static class Conversation
     {
         public const string NotFoundCode = "Conversation.NotFound";
+        public const string NotParticipantCode = "Conversation.NotParticipant";
 
         /// <summary>
         /// The conversation is missing — or is not the caller's: the same answer, so a caller learns nothing of the
@@ -18,27 +23,14 @@ public static class DomainErrors
 
         /// <summary>The player a participant names (an invitee) is not in the conversation, which the caller is.</summary>
         public static Error NotParticipant(Guid conversationId, Guid playerId) =>
-            new("Conversation.NotParticipant", $"Player '{playerId}' is not a participant of conversation '{conversationId}'.",
+            new(NotParticipantCode, $"Player '{playerId}' is not a participant of conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId, ["playerId"] = playerId }, DomainErrorKind.NotFound);
-
-        public static Error SelfConversation() =>
-            new("Conversation.SelfConversation", "A player cannot start a conversation with themselves.",
-                kind: DomainErrorKind.Validation);
     }
 
     public static class Message
     {
-        // Codes are constants so callers can match them without magic strings.
         public const string NotFoundCode = "Message.NotFound";
         public const string NotSenderCode = "Message.NotSender";
-
-        public static Error BodyEmpty() =>
-            new("Message.BodyEmpty", "Message body cannot be empty.", kind: DomainErrorKind.Validation);
-
-        public static Error BodyTooLong(int length) =>
-            new("Message.BodyTooLong", $"Message body is too long ({length} chars, max {Entities.Message.MaxBodyLength}).",
-                new Dictionary<string, object> { ["length"] = length, ["maxLength"] = Entities.Message.MaxBodyLength },
-                DomainErrorKind.Validation);
 
         public static Error NotFound(Guid messageId) =>
             new(NotFoundCode, $"Message '{messageId}' was not found.",
@@ -52,6 +44,11 @@ public static class DomainErrors
     public static class Invite
     {
         public const string NotFoundCode = "Invite.NotFound";
+        public const string NotPendingCode = "Invite.NotPending";
+        public const string NotInviteeCode = "Invite.NotInvitee";
+        public const string NotInviterCode = "Invite.NotInviter";
+        public const string ExpiredCode = "Invite.Expired";
+        public const string AlreadyPendingCode = "Invite.AlreadyPending";
 
         /// <summary>The invite is missing — or is not the caller's: the same answer.</summary>
         public static Error NotFound(Guid inviteId) =>
@@ -59,26 +56,23 @@ public static class DomainErrors
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.NotFound);
 
         public static Error NotPending(Guid inviteId) =>
-            new("Invite.NotPending", $"Invite '{inviteId}' is not in Pending status.",
+            new(NotPendingCode, $"Invite '{inviteId}' is not in Pending status.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.Conflict);
 
         public static Error NotInvitee(Guid inviteId) =>
-            new("Invite.NotInvitee", $"Player is not the invitee of invite '{inviteId}'.",
+            new(NotInviteeCode, $"Player is not the invitee of invite '{inviteId}'.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.Forbidden);
 
         public static Error NotInviter(Guid inviteId) =>
-            new("Invite.NotInviter", $"Player is not the inviter of invite '{inviteId}'.",
+            new(NotInviterCode, $"Player is not the inviter of invite '{inviteId}'.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.Forbidden);
 
         public static Error Expired(Guid inviteId) =>
-            new("Invite.Expired", $"Invite '{inviteId}' has expired.",
+            new(ExpiredCode, $"Invite '{inviteId}' has expired.",
                 new Dictionary<string, object> { ["inviteId"] = inviteId }, DomainErrorKind.Conflict);
 
         public static Error AlreadyPending(Guid conversationId) =>
-            new("Invite.AlreadyPending", $"A pending invite already exists for conversation '{conversationId}'.",
+            new(AlreadyPendingCode, $"A pending invite already exists for conversation '{conversationId}'.",
                 new Dictionary<string, object> { ["conversationId"] = conversationId }, DomainErrorKind.Conflict);
-
-        public static Error SelfInvite() =>
-            new("Invite.SelfInvite", "A player cannot invite themselves.", kind: DomainErrorKind.Validation);
     }
 }

@@ -2,12 +2,20 @@ using TurnBasedGame.ChatService.Domain.Entities;
 
 namespace TurnBasedGame.ChatService.Application.Dto;
 
+/// <summary>A conversation of two players.</summary>
 public sealed record ConversationDto
 {
-    public Guid Id { get; init; }
-    public Guid ParticipantAId { get; init; }
-    public Guid ParticipantBId { get; init; }
-    public DateTime CreatedAtUtc { get; init; }
+    /// <summary>The conversation's id.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>One of its two players — the one whose id sorts first.</summary>
+    public required Guid ParticipantAId { get; init; }
+
+    /// <summary>The other player.</summary>
+    public required Guid ParticipantBId { get; init; }
+
+    /// <summary>When it began, in UTC.</summary>
+    public required DateTime CreatedAtUtc { get; init; }
 
     public static ConversationDto FromEntity(Conversation entity) => new()
     {
@@ -18,19 +26,29 @@ public sealed record ConversationDto
     };
 }
 
+/// <summary>A message of a conversation.</summary>
 public sealed record MessageDto
 {
-    public Guid Id { get; init; }
-    public Guid ConversationId { get; init; }
-    public Guid? SenderId { get; init; }
-    public string Body { get; init; } = null!;
-    public DateTime SentAtUtc { get; init; }
+    /// <summary>The message's id.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The conversation it belongs to.</summary>
+    public required Guid ConversationId { get; init; }
+
+    /// <summary>The player who sent it; null for the platform's own, an admin's broadcast.</summary>
+    public required Guid? SenderId { get; init; }
+
+    /// <summary>Its text, as sent.</summary>
+    public required string Body { get; init; }
+
+    /// <summary>When it was sent, in UTC.</summary>
+    public required DateTime SentAtUtc { get; init; }
 
     /// <summary>
-    /// True only on the admin monitoring path (which bypasses the soft-delete query filter).
-    /// On player-facing reads deleted messages are hidden entirely, so this is always false there.
+    /// Whether its sender deleted it: only an admin's reading shows a deleted message, so to a player this is always
+    /// false.
     /// </summary>
-    public bool IsDeleted { get; init; }
+    public required bool IsDeleted { get; init; }
 
     public static MessageDto FromEntity(Message entity) => new()
     {
@@ -43,16 +61,35 @@ public sealed record MessageDto
     };
 }
 
+/// <summary>An invite to a game, from one player of a conversation to the other.</summary>
 public sealed record InviteDto
 {
-    public Guid Id { get; init; }
-    public Guid ConversationId { get; init; }
-    public Guid InviterId { get; init; }
-    public Guid InviteeId { get; init; }
-    public string Status { get; init; } = null!;
-    public DateTime ExpiresAtUtc { get; init; }
-    public DateTime CreatedAtUtc { get; init; }
-    public DateTime? RespondedAtUtc { get; init; }
+    /// <summary>The invite's id.</summary>
+    public required Guid Id { get; init; }
+
+    /// <summary>The conversation it was made in.</summary>
+    public required Guid ConversationId { get; init; }
+
+    /// <summary>The player who invited.</summary>
+    public required Guid InviterId { get; init; }
+
+    /// <summary>The player invited.</summary>
+    public required Guid InviteeId { get; init; }
+
+    /// <summary>Where the invite stands.</summary>
+    public required InviteStatus Status { get; init; }
+
+    /// <summary>
+    /// When it runs out, in UTC: past it, the invite can no longer be accepted, though it reads as pending until something
+    /// closes it.
+    /// </summary>
+    public required DateTime ExpiresAtUtc { get; init; }
+
+    /// <summary>When it was made, in UTC.</summary>
+    public required DateTime CreatedAtUtc { get; init; }
+
+    /// <summary>When it stopped pending — accepted, declined, cancelled or closed as expired — in UTC; null while pending.</summary>
+    public required DateTime? RespondedAtUtc { get; init; }
 
     public static InviteDto FromEntity(Invite entity) => new()
     {
@@ -60,7 +97,7 @@ public sealed record InviteDto
         ConversationId = entity.ConversationId,
         InviterId = entity.InviterId,
         InviteeId = entity.InviteeId,
-        Status = entity.Status.ToString(),
+        Status = entity.Status,
         ExpiresAtUtc = entity.ExpiresAtUtc,
         CreatedAtUtc = entity.CreatedAtUtc,
         RespondedAtUtc = entity.RespondedAtUtc

@@ -21,7 +21,8 @@ namespace TurnBasedGame.ChatService.Integration.Tests;
 /// <summary>
 /// Verifies the conversation/invite lifecycle commands and queries against a real
 /// PostgreSQL: start conversation (get-or-create), create invite (returns id), read
-/// invite by id, list my invites, and self-invite/self-conversation rejection.
+/// invite by id, list my invites. A player talking to or inviting themselves the request's validators refuse
+/// (<c>RequestValidationTests</c>).
 /// </summary>
 [TestFixture]
 public sealed class ConversationInviteTests
@@ -94,20 +95,6 @@ public sealed class ConversationInviteTests
     }
 
     [Test]
-    public async Task StartConversation_WithSelf_ShouldFail()
-    {
-        using var scope = _provider.CreateScope();
-        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-
-        var alice = Guid.CreateVersion7();
-
-        var result = await mediator.Send(new StartConversationCommand(alice, alice));
-
-        result.IsFailure.Should().BeTrue();
-        result.Errors.Should().Contain(e => e.Code == "Conversation.SelfConversation");
-    }
-
-    [Test]
     public async Task CreateInvite_ShouldReturnInviteId()
     {
         using var scope = _provider.CreateScope();
@@ -126,27 +113,6 @@ public sealed class ConversationInviteTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().NotBeEmpty();
-    }
-
-    [Test]
-    public async Task CreateInvite_WithSelf_ShouldFail()
-    {
-        using var scope = _provider.CreateScope();
-        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-        var conversationRepo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
-        var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-
-        var alice = Guid.CreateVersion7();
-        var bob = Guid.CreateVersion7();
-
-        var conversation = Conversation.Create(alice, bob, DateTime.UtcNow);
-        await conversationRepo.AddAsync(conversation, CancellationToken.None);
-        await db.SaveChangesAsync();
-
-        var result = await mediator.Send(new CreateInviteCommand(conversation.Id, alice, alice));
-
-        result.IsFailure.Should().BeTrue();
-        result.Errors.Should().Contain(e => e.Code == "Invite.SelfInvite");
     }
 
     [Test]
