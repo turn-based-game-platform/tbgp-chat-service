@@ -118,7 +118,7 @@ public sealed class RabbitMqDeliveryTests
     [Test]
     public async Task SendMessage_ShouldCarryTheRequestTraceThroughTheOutboxToTheConsumer()
     {
-        TestLog.Arrange("a conversation, and the activity ASP.NET starts for an incoming request");
+        TestLog.Arrange("a conversation, and an incoming request's activity as the process's web tracing records it");
         using var scope = _host.Services.CreateScope();
         var repo = scope.ServiceProvider.GetRequiredService<IConversationRepository>();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
@@ -128,7 +128,11 @@ public sealed class RabbitMqDeliveryTests
         await repo.AddAsync(conversation, CancellationToken.None);
         await db.SaveChangesAsync();
 
-        using var request = new Activity("incoming-request").SetIdFormat(ActivityIdFormat.W3C).Start();
+        // The bus carries the trace of recorded work only; this host has no web half to record the request, so its
+        // activity is marked recorded here, as the service's web tracing marks a request's.
+        using var request = new Activity("incoming-request").SetIdFormat(ActivityIdFormat.W3C);
+        request.ActivityTraceFlags = ActivityTraceFlags.Recorded;
+        request.Start();
 
         TestLog.Act("send a message: the event goes to the outbox table and is delivered later, in the background");
         (await mediator.Send(new SendMessageCommand(conversation.Id, alice, "Traced"))).IsSuccess.Should().BeTrue();
