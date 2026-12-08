@@ -21,57 +21,75 @@ using TurnBasedGame.ChatService.Application.Queries.GetInvite;
 using TurnBasedGame.ChatService.Application.Queries.GetMessages;
 using TurnBasedGame.ChatService.Application.Queries.GetMyInvites;
 using TurnBasedGame.ChatService.Domain.Entities;
+using Errors = TurnBasedGame.ChatService.Domain.Errors.DomainErrors;
 
 namespace TurnBasedGame.ChatService.Api.Endpoints;
 
 public static class ChatEndpoints
 {
+    /// <summary>The tag of the conversations and their messages in the API document.</summary>
+    public const string ConversationsTag = "Conversations";
+
+    /// <summary>The tag of the invites in the API document.</summary>
+    public const string InvitesTag = "Invites";
+
     public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
     {
-        // Each route declares the refusals of its handler and its domain; the platform adds those it gives a route by what
-        // it is (a value it binds, a caller it requires, a body it takes, a dependency it reaches).
-        var group = app.MapGroup("/conversations").WithTags("Chat");
+        // Each route declares the refusals of its handler and its domain with their codes; the platform adds those it gives
+        // a route by what it is (a value it binds, a caller it requires, a body it takes, a dependency it reaches).
+        var conversations = app.MapGroup("/conversations").WithTags(ConversationsTag).RequireAuthorization();
 
-        group.MapGet("/", GetConversations).RequireAuthorization();
-        group.MapPost("/", StartConversation).RequireAuthorization();
-        group.MapGet("/{id:guid}/messages", GetMessages).RequireAuthorization()
-            .ProducesProblem(StatusCodes.Status404NotFound);
-        group.MapPost("/{id:guid}/messages", SendMessage).RequireAuthorization()
-            .ProducesProblem(StatusCodes.Status404NotFound);
-        group.MapDelete("/{id:guid}/messages/{messageId:guid}", DeleteMessage).RequireAuthorization()
-            .ProducesProblem(StatusCodes.Status403Forbidden)
-            .ProducesProblem(StatusCodes.Status404NotFound);
-        // An invitee outside the conversation is a 404, as a conversation that is not the caller's is.
-        group.MapPost("/{id:guid}/invites", CreateInvite).RequireAuthorization()
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+        conversations.MapGet("/", GetConversations).WithName(nameof(GetConversations));
+        conversations.MapPost("/", StartConversation).WithName(nameof(StartConversation));
+        conversations.MapGet("/{id:guid}/messages", GetMessages).WithName(nameof(GetMessages))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode);
+        conversations.MapPost("/{id:guid}/messages", SendMessage).WithName(nameof(SendMessage))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode);
+        conversations.MapDelete("/{id:guid}/messages/{messageId:guid}", DeleteMessage).WithName(nameof(DeleteMessage))
+            .ProducesError(StatusCodes.Status403Forbidden, Errors.Message.NotSenderCode)
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode, Errors.Message.NotFoundCode);
+        conversations.MapPost("/{id:guid}/invites", CreateInvite).WithName(nameof(CreateInvite))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode, Errors.Conversation.NotParticipantCode)
+            .ProducesError(StatusCodes.Status409Conflict, Errors.Invite.AlreadyPendingCode, PlatformErrorCodes.ConcurrencyConflict);
 
-        app.MapGet("/invites/mine", GetMyInvites).RequireAuthorization();
-        app.MapGet("/invites/{id:guid}", GetInvite).RequireAuthorization()
-            .ProducesProblem(StatusCodes.Status404NotFound);
-        app.MapPost("/invites/{id:guid}/accept", AcceptInvite).RequireAuthorization().AnswersAnInvite();
-        app.MapPost("/invites/{id:guid}/decline", DeclineInvite).RequireAuthorization().AnswersAnInvite();
-        app.MapPost("/invites/{id:guid}/cancel", CancelInvite).RequireAuthorization().AnswersAnInvite();
+        var invites = app.MapGroup("/invites").WithTags(InvitesTag).RequireAuthorization();
 
-        app.MapGet("/admin/conversations/{id:guid}/messages", GetAdminMessages).RequireAuthorization(PlatformPolicies.Admin)
-            .ProducesProblem(StatusCodes.Status404NotFound);
-        app.MapPost("/admin/conversations/{id:guid}/broadcast", AdminBroadcast).RequireAuthorization(PlatformPolicies.Admin)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+        invites.MapGet("/mine", GetMyInvites).WithName(nameof(GetMyInvites));
+        invites.MapGet("/{id:guid}", GetInvite).WithName(nameof(GetInvite))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Invite.NotFoundCode);
+        invites.MapPost("/{id:guid}/accept", AcceptInvite).WithName(nameof(AcceptInvite))
+            .AnswersAnInvite(Errors.Invite.NotInviteeCode, Errors.Invite.NotPendingCode, Errors.Invite.ExpiredCode);
+        invites.MapPost("/{id:guid}/decline", DeclineInvite).WithName(nameof(DeclineInvite))
+            .AnswersAnInvite(Errors.Invite.NotInviteeCode, Errors.Invite.NotPendingCode);
+        invites.MapPost("/{id:guid}/cancel", CancelInvite).WithName(nameof(CancelInvite))
+            .AnswersAnInvite(Errors.Invite.NotInviterCode, Errors.Invite.NotPendingCode);
+
+        var admin = app.MapGroup("/admin/conversations").WithTags(ConversationsTag).RequireAuthorization(PlatformPolicies.Admin);
+
+        admin.MapGet("/{id:guid}/messages", GetAdminMessages).WithName(nameof(GetAdminMessages))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode);
+        admin.MapPost("/{id:guid}/broadcast", AdminBroadcast).WithName(nameof(AdminBroadcast))
+            .ProducesError(StatusCodes.Status404NotFound, Errors.Conversation.NotFoundCode);
 
         return app;
     }
 
     // An answer to an invite is refused as an invite missing or not the caller's (404), one the other participant answers
-    // (403), or one no longer pending — or, to accept, past its time (409).
-    private static RouteHandlerBuilder AnswersAnInvite(this RouteHandlerBuilder route) => route
-        .ProducesProblem(StatusCodes.Status403Forbidden)
-        .ProducesProblem(StatusCodes.Status404NotFound)
-        .ProducesProblem(StatusCodes.Status409Conflict);
+    // (403), or one no longer pending — or, to accept, past its time — or changed by a concurrent answer (409).
+    private static RouteHandlerBuilder AnswersAnInvite(this RouteHandlerBuilder route, string notTheirs, params string[] conflicts) => route
+        .ProducesError(StatusCodes.Status403Forbidden, notTheirs)
+        .ProducesError(StatusCodes.Status404NotFound, Errors.Invite.NotFoundCode)
+        .ProducesError(StatusCodes.Status409Conflict, [.. conflicts, PlatformErrorCodes.ConcurrencyConflict]);
 
-    private static async Task<Ok<List<ConversationDto>>> GetConversations(IMediator mediator, IUserContext userContext, CancellationToken ct)
+    /// <summary>List the caller's conversations</summary>
+    /// <remarks>Every conversation the caller is one of the two players of.</remarks>
+    internal static async Task<Ok<List<ConversationDto>>> GetConversations(IMediator mediator, IUserContext userContext, CancellationToken ct)
         => TypedResults.Ok(await mediator.Send(new GetConversationsQuery(userContext.RequireUserId()), ct));
 
-    private static async Task<Results<Ok<StartedConversation>, ProblemHttpResult>> StartConversation(
+    /// <summary>Start a conversation with another player</summary>
+    /// <remarks>The caller's conversation with that player: the one they had, or one made now — a pair has one.</remarks>
+    /// <param name="request">The other player.</param>
+    internal static async Task<Results<Ok<StartedConversation>, ProblemHttpResult>> StartConversation(
         StartConversationRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new StartConversationCommand(userContext.RequireUserId(), request.OtherPlayerId), ct);
@@ -80,15 +98,26 @@ public static class ChatEndpoints
             : Result<StartedConversation>.Failure(result.Errors).ToResponse(http);
     }
 
-    private static async Task<Results<Ok<InviteDto>, ProblemHttpResult>> GetInvite(
+    /// <summary>Read one of the caller's invites</summary>
+    /// <remarks>An invite the caller is neither side of is answered as one that does not exist.</remarks>
+    /// <param name="id">The invite's id.</param>
+    internal static async Task<Results<Ok<InviteDto>, ProblemHttpResult>> GetInvite(
         Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new GetInviteQuery(id, userContext.RequireUserId()), ct)).ToResponse(http);
 
-    private static async Task<Ok<List<InviteDto>>> GetMyInvites(IMediator mediator, IUserContext userContext, CancellationToken ct)
+    /// <summary>List the caller's active invites</summary>
+    /// <remarks>The invites the caller made or got that are still pending and not past their time, newest first, at most 100.</remarks>
+    internal static async Task<Ok<List<InviteDto>>> GetMyInvites(IMediator mediator, IUserContext userContext, CancellationToken ct)
         => TypedResults.Ok(await mediator.Send(new GetMyInvitesQuery(userContext.RequireUserId()), ct));
 
-    // A conversation's messages: a cursor feed, newest first — `before` scrolls back, `after` reads what arrived since.
-    private static async Task<Results<Ok<CursorPage<MessageDto>>, ProblemHttpResult>> GetMessages(
+    /// <summary>Read a conversation's messages</summary>
+    /// <remarks>
+    /// A feed read by its cursor, newest first: <c>before</c> scrolls back, <c>after</c> reads what arrived since. A
+    /// message its sender deleted is not in it.
+    /// </remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="sort">The order: <c>-id</c>, the default — the newest first — or <c>id</c>.</param>
+    internal static async Task<Results<Ok<CursorPage<MessageDto>>, ProblemHttpResult>> GetMessages(
         Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct,
         [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
         [FromQuery] string? sort = null)
@@ -97,20 +126,32 @@ public static class ChatEndpoints
         return (await mediator.Send(query, ct)).ToResponse(http);
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> SendMessage(
+    /// <summary>Send a message to a conversation</summary>
+    /// <remarks>The other player is pushed it at once.</remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="request">The message.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> SendMessage(
         Guid id, SendMessageRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new SendMessageCommand(id, userContext.RequireUserId(), request.Body), ct)).ToResponse(http);
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteMessage(
+    /// <summary>Delete one of the caller's messages</summary>
+    /// <remarks>Only its sender deletes a message; it leaves the players' reading, and an admin's still shows it, marked.</remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="messageId">The message's id.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> DeleteMessage(
         Guid id, Guid messageId, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
-        // Error kinds carry the semantics: sender-only violation → 403; conversation/message not found
-        // or caller not a participant → 404 (we never reveal other players' conversations exist).
         var result = await mediator.Send(new DeleteMessageCommand(id, messageId, userContext.RequireUserId()), ct);
         return result.ToResponse(http);
     }
 
-    private static async Task<Results<Ok<CreatedInvite>, ProblemHttpResult>> CreateInvite(
+    /// <summary>Invite the other player of a conversation to a game</summary>
+    /// <remarks>
+    /// A conversation holds one pending invite at a time; one past its time is closed as expired and the new one made.
+    /// </remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="request">The player invited.</param>
+    internal static async Task<Results<Ok<CreatedInvite>, ProblemHttpResult>> CreateInvite(
         Guid id, CreateInviteRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
     {
         var result = await mediator.Send(new CreateInviteCommand(id, userContext.RequireUserId(), request.InviteeId), ct);
@@ -119,20 +160,32 @@ public static class ChatEndpoints
             : Result<CreatedInvite>.Failure(result.Errors).ToResponse(http);
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> AcceptInvite(
+    /// <summary>Accept an invite</summary>
+    /// <remarks>Only its invitee, while it is pending and before its time; the game is made from it.</remarks>
+    /// <param name="id">The invite's id.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> AcceptInvite(
         Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new AcceptInviteCommand(id, userContext.RequireUserId()), ct)).ToResponse(http);
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> DeclineInvite(
+    /// <summary>Decline an invite</summary>
+    /// <remarks>Only its invitee, while it is pending.</remarks>
+    /// <param name="id">The invite's id.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> DeclineInvite(
         Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new DeclineInviteCommand(id, userContext.RequireUserId()), ct)).ToResponse(http);
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> CancelInvite(
+    /// <summary>Withdraw an invite</summary>
+    /// <remarks>Only its inviter, while it is pending.</remarks>
+    /// <param name="id">The invite's id.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> CancelInvite(
         Guid id, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new CancelInviteCommand(id, userContext.RequireUserId()), ct)).ToResponse(http);
 
-    // The same feed for admin monitoring, deleted messages included and flagged.
-    private static async Task<Results<Ok<CursorPage<MessageDto>>, ProblemHttpResult>> GetAdminMessages(
+    /// <summary>Read any conversation's messages as an admin</summary>
+    /// <remarks>The players' feed, the messages their senders deleted included and marked.</remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="sort">The order: <c>-id</c>, the default — the newest first — or <c>id</c>.</param>
+    internal static async Task<Results<Ok<CursorPage<MessageDto>>, ProblemHttpResult>> GetAdminMessages(
         Guid id, IMediator mediator, HttpContext http, CancellationToken ct,
         [FromQuery] int limit = ListLimits.DefaultLimit, [FromQuery] string? before = null, [FromQuery] string? after = null,
         [FromQuery] string? sort = null)
@@ -141,7 +194,11 @@ public static class ChatEndpoints
         return (await mediator.Send(query, ct)).ToResponse(http);
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> AdminBroadcast(
+    /// <summary>Post the platform's message to a conversation</summary>
+    /// <remarks>An admin's message, sent in the platform's name — no player is its sender.</remarks>
+    /// <param name="id">The conversation's id.</param>
+    /// <param name="request">The message.</param>
+    internal static async Task<Results<NoContent, ProblemHttpResult>> AdminBroadcast(
         Guid id, AdminBroadcastRequest request, IMediator mediator, IUserContext userContext, HttpContext http, CancellationToken ct)
         => (await mediator.Send(new AdminBroadcastCommand(id, userContext.RequireUserId(), request.Body), ct)).ToResponse(http);
 }
@@ -149,17 +206,26 @@ public static class ChatEndpoints
 // The bounds of a field are stated for the API document, so a client knows them before it sends; the validators stay the
 // check (a blank text is refused there too).
 
+/// <summary>A message to send.</summary>
+/// <param name="Body">Its text; not blank.</param>
 public sealed record SendMessageRequest([property: StringLength(Message.MaxBodyLength, MinimumLength = 1)] string Body);
 
-/// <summary>An invite of the conversation's other participant — the invitee.</summary>
+/// <summary>An invite to make.</summary>
+/// <param name="InviteeId">The player invited — the conversation's other player.</param>
 public sealed record CreateInviteRequest(Guid InviteeId);
 
+/// <summary>The platform's message to post.</summary>
+/// <param name="Body">Its text; not blank.</param>
 public sealed record AdminBroadcastRequest([property: StringLength(Message.MaxBodyLength, MinimumLength = 1)] string Body);
 
+/// <summary>A conversation to start.</summary>
+/// <param name="OtherPlayerId">The player to talk to — another than the caller.</param>
 public sealed record StartConversationRequest(Guid OtherPlayerId);
 
 /// <summary>The conversation of the caller and the other player: the one they had, or the one just made.</summary>
+/// <param name="ConversationId">The conversation's id.</param>
 public sealed record StartedConversation(Guid ConversationId);
 
 /// <summary>The invite just made.</summary>
+/// <param name="InviteId">The invite's id.</param>
 public sealed record CreatedInvite(Guid InviteId);

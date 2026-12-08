@@ -24,8 +24,6 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
         // one equality on this index, which also serves the lookup by the first seat. The second seat has its own.
         builder.HasIndex(x => new { x.ParticipantAId, x.ParticipantBId }, PairIndex).HasDatabaseName(PairIndex).IsUnique();
         builder.HasIndex(x => x.ParticipantBId, SecondSeatIndex).HasDatabaseName(SecondSeatIndex);
-        builder.Property(x => x.CreatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedAtUtc).IsRequired();
         builder.HasMany(x => x.Messages).WithOne().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -79,9 +77,7 @@ public sealed class InviteConfiguration : IEntityTypeConfiguration<Invite>
         builder.Property(x => x.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.ProposedConfig).IsRequired().HasColumnType("jsonb").HasDefaultValue("{}");
         builder.Property(x => x.ExpiresAtUtc).IsRequired();
-        builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.RespondedAtUtc);
-        builder.Property(x => x.UpdatedAtUtc).IsRequired();
         // One pending invite per conversation, held by the database on every path; it is also the lookup of the pending
         // one.
         builder.HasIndex(x => x.ConversationId, OnePendingIndex).HasDatabaseName(OnePendingIndex).IsUnique().HasFilter(Pending);

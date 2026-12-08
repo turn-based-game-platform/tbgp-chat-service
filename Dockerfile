@@ -15,8 +15,8 @@ COPY src/ChatService.Application/ChatService.Application.csproj src/ChatService.
 COPY src/ChatService.Infrastructure/ChatService.Infrastructure.csproj src/ChatService.Infrastructure/
 COPY src/ChatService.Api/ChatService.Api.csproj src/ChatService.Api/
 RUN --mount=type=secret,id=nuget_token,env=NUGET_TOKEN \
-    NuGetPackageSourceCredentials_github="Username=docker;Password=$NUGET_TOKEN" \
-    NuGetPackageSourceCredentials_tbgp="Username=docker;Password=$NUGET_TOKEN" \
+    NuGetPackageSourceCredentials_PlatformShared="Username=docker;Password=$NUGET_TOKEN" \
+    NuGetPackageSourceCredentials_TurnBasedGame="Username=docker;Password=$NUGET_TOKEN" \
     dotnet restore src/ChatService.Api/ChatService.Api.csproj
 
 COPY src/ src/

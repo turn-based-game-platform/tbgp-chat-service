@@ -53,6 +53,27 @@ public sealed class ChatEndpointsTests : ChatWebAppTestBase
         await response.ShouldBeProblemAsync(HttpStatusCode.Unauthorized, UserContext.UnauthenticatedErrorCode);
     }
 
+    // ---- Conversations ----
+
+    // A pair is kept in one order (the smaller id first), so a player sits on either seat: the list reads both. Ids made
+    // within one millisecond are in no order, so three are sorted as a pair is.
+    [Test]
+    public async Task GetConversations_ShouldListTheCallersOwn_OnEitherSeat_AndNoOneElses()
+    {
+        Guid[] players = [Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7()];
+        Array.Sort(players);
+        var (before, alice, after) = (players[0], players[1], players[2]);
+        var onTheFirstSeat = await SeedConversationAsync(alice, after);
+        var onTheSecondSeat = await SeedConversationAsync(before, alice);
+        await SeedConversationAsync(before, after);
+
+        using var client = AsPlayer(alice);
+        var conversations = await client.GetFromJsonAsync<JsonElement>("/conversations");
+
+        conversations.EnumerateArray().Select(conversation => conversation.GetProperty("id").GetGuid())
+            .Should().BeEquivalentTo([onTheFirstSeat, onTheSecondSeat]);
+    }
+
     // A subject that names no account — the empty id — is no caller: every route refuses it as the platform does.
     [TestCase("/conversations")]
     [TestCase("/invites/mine")]
