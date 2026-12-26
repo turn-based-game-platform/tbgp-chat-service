@@ -80,7 +80,7 @@ error the platform's problem (`errorCode`, `traceId`, `params`).
 - **UUIDv7** for all primary keys via `GuidV7.NewGuid()` from `Platform.Shared.Kernel`.
 - **xmin concurrency** as the concurrency token of every aggregate.
 - **`IAuditable`** on the aggregates — `CreatedAtUtc`/`UpdatedAtUtc` stamped by the platform's interceptor from the service's clock.
-- **P2P 1:1 only** today — group chats come in release 0.6.0, the game lobby replacing the invite in 0.7.0.
+- **P2P 1:1 only** today — group chats and the game lobby replacing the invite come in later releases.
 
 ## Build & Test
 
